@@ -135,6 +135,62 @@
     });
   }
 
+  /* Metas do mês: por loja e por vendedor, para cada indicador */
+  async function metas(el, { App }) {
+    const [ls, vs, inds, vds] = await Promise.all([Dados.lojas(), Dados.vendedores(), Dados.indicadores(), Dados.vendas()]);
+    const COD = ['CONTROLE', 'POS', 'MIGRACAO', 'FIBRA', 'UPGRADE', 'PRE', 'CHIP', 'APARELHO', 'ACESSORIO'];
+    const usados = new Set(vds.map(v => v.indicador));
+    const cods = inds.filter(i => COD.includes(i.codigo) && i.ativo !== false && (usados.has(i.codigo) || ['CONTROLE', 'POS', 'MIGRACAO'].includes(i.codigo))).map(i => i.codigo);
+    const nome = c => (inds.find(i => i.codigo === c) || {}).nome || c;
+    const F = App.filtros;
+    if (!F.mesMeta) { const ult = vds.map(v => v.dia.slice(0, 7)).sort().pop(); F.mesMeta = U.hoje().slice(0, 7) > (ult || '') ? U.hoje().slice(0, 7) : ult; }
+    const mes = F.mesMeta;
+    const todas = await DB.listar('metas');
+    const doMes = todas.filter(m => m.competencia === mes);
+    const val = (lojaId, vendId, c, lista) => { const x = (lista || doMes).find(m => m.loja_id === lojaId && (m.vendedor_id || null) === (vendId || null) && m.indicador === c); return x ? x.qtd : ''; };
+    const ativos = vs.filter(v => v.ativo !== false && v.loja_id);
+    const inp = (lojaId, vendId, c, v) => `<input class="ent" inputmode="numeric" style="width:64px;text-align:right" data-l="${lojaId}" data-v="${vendId || ''}" data-c="${c}" value="${v === '' || v == null ? '' : v}">`;
+    const cab = `<tr><th></th>${cods.map(c => `<th class="n">${U.esc(nome(c))}</th>`).join('')}</tr>`;
+    el.innerHTML = `<section class="cartao"><div class="cabeca" style="margin:0 0 10px"><div><h2>Metas</h2><p class="sub" style="margin:2px 0 0">Quantidade por indicador no mês. A meta da loja vale para a loja inteira; a de cada vendedor aparece no acompanhamento dele.</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="campo">Mês <input class="ent" type="month" id="mMes" value="${mes}"></label>
+        <button class="btn peq" id="mCopiar">Copiar do mês anterior</button><button class="btn peq" id="mDividir">Dividir a meta da loja entre os vendedores</button><button class="btn pri peq" id="mSalvar">Salvar metas</button></div></div>
+      <h3 style="font-size:14px;margin:6px 0">Lojas</h3>
+      <div style="overflow-x:auto"><table class="t" id="tLojas"><thead>${cab}</thead><tbody>${ls.map(l => `<tr><td><b>${U.esc(l.nome)}</b></td>${cods.map(c => `<td class="n">${inp(l.id, null, c, val(l.id, null, c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <h3 style="font-size:14px;margin:16px 0 6px">Vendedores</h3>
+      ${ativos.length ? `<div style="overflow-x:auto"><table class="t" id="tVend"><thead>${cab}</thead><tbody>${ls.map(l => { const vl = ativos.filter(v => v.loja_id === l.id); return vl.length ? `<tr class="grupo"><td colspan="${cods.length + 1}">${U.esc(l.nome)}</td></tr>` + vl.map(v => `<tr><td>${U.esc(v.nome)}<br><small style="color:var(--muted)">${U.esc(v.cargo || '')}</small></td>${cods.map(c => `<td class="n">${inp(l.id, v.id, c, val(l.id, v.id, c))}</td>`).join('')}</tr>`).join('') : ''; }).join('')}</tbody></table></div>` : '<p class="sub">Cadastre a equipe (Cadastros › Equipe) para lançar metas por vendedor.</p>'}
+    </section>`;
+    el.querySelector('#mMes').onchange = e => { F.mesMeta = e.target.value; metas(el, { App }); };
+    el.querySelector('#mCopiar').onclick = () => {
+      const [a, m] = mes.split('-').map(Number), d = new Date(a, m - 2, 1), ant = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      const lista = todas.filter(x => x.competencia === ant);
+      if (!lista.length) return App.toast('O mês anterior não tem metas.', true);
+      el.querySelectorAll('input[data-c]').forEach(i => { const v = val(i.dataset.l, i.dataset.v || null, i.dataset.c, lista); if (v !== '') i.value = v; });
+      App.toast('Metas copiadas. Confira e clique em Salvar.');
+    };
+    el.querySelector('#mDividir').onclick = () => {
+      for (const l of ls) {
+        const vl = ativos.filter(v => v.loja_id === l.id && !/gerente/i.test(v.cargo || ''));
+        if (!vl.length) continue;
+        for (const c of cods) {
+          const tot = U.num(el.querySelector(`#tLojas input[data-l="${l.id}"][data-c="${c}"]`).value);
+          if (!tot) continue;
+          vl.forEach(v => { const i = el.querySelector(`#tVend input[data-l="${l.id}"][data-v="${v.id}"][data-c="${c}"]`); if (i) i.value = Math.ceil(tot / vl.length); });
+        }
+      }
+      App.toast('Meta dividida igualmente entre os vendedores (gerentes fora). Ajuste e salve.');
+    };
+    el.querySelector('#mSalvar').onclick = async e => {
+      e.target.disabled = true;
+      try {
+        const linhas = [...el.querySelectorAll('input[data-c]')].filter(i => i.value.trim() !== '').map(i => ({ competencia: mes, loja_id: i.dataset.l, vendedor_id: i.dataset.v || null, indicador: i.dataset.c, qtd: U.num(i.value) }));
+        await DB.apagar('metas', { competencia: mes });
+        await DB.inserir('metas', linhas);
+        App.toast(`Metas de ${U.compLonga(mes)} salvas (${linhas.length}).`);
+      } catch (err) { App.toast(err.message || String(err), true); }
+      e.target.disabled = false;
+    };
+  }
+
   async function parametros(el, { App }) {
     const p = await Dados.parametros();
     el.innerHTML = `<section class="cartao"><h2>Parâmetros</h2><p class="sub">Valores usados nos cálculos do financeiro.</p>
@@ -157,6 +213,7 @@
     { id: 'lojas', pai: 'cadastros', nome: 'Lojas', ordem: 1, papeis: ['admin'], render: lojas },
     { id: 'equipe', pai: 'cadastros', nome: 'Equipe', ordem: 1.5, papeis: ['admin'], render: equipe },
     { id: 'usuarios', pai: 'cadastros', nome: 'Acessos', ordem: 2, papeis: ['admin'], render: usuarios },
+    { id: 'metas', pai: 'cadastros', nome: 'Metas', ordem: 1.8, papeis: ['admin'], render: metas },
     { id: 'indicadores', pai: 'cadastros', nome: 'Indicadores', ordem: 3, papeis: ['admin'], render: indicadores },
     { id: 'plano', pai: 'cadastros', nome: 'Plano de contas', ordem: 4, papeis: ['admin'], render: plano },
     { id: 'parametros', pai: 'cadastros', nome: 'Parâmetros', ordem: 5, papeis: ['admin'], render: parametros }

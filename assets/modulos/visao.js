@@ -67,6 +67,8 @@
     .vf-avisos div { padding: 6px 8px; border-radius: 9px; background: var(--surface-2); border-left: 3px solid var(--accent); }
     .vf-avisos div.alerta { border-left-color: var(--alerta); } .vf-avisos div.ruim { border-left-color: var(--ruim); } .vf-avisos div.ok { border-left-color: var(--ok); }
     .vf-nota { font-size: 11.5px; color: var(--muted); }
+    .vf-hist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+    .vf-hist .vf-card h2 { gap: 8px; }
     @media (max-width: 1180px) { .vf-grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .vf-col.c2 { grid-column: 1 / -1; order: 3; } }
     @media (max-width: 760px) {
       .vf-grade { grid-template-columns: minmax(0, 1fr); } .vf-col.c2 { order: 0; }
@@ -79,7 +81,7 @@
   /* barras empilhadas por loja, mês a mês */
   function empilhado(el, meses, series, ativo, op) {
     op = op || {};
-    const W = Math.max(280, el.clientWidth || 600), H = op.altura || 196, m = { t: 12, r: 6, b: 24, l: op.fmtEixo ? 34 : 54 };
+    const W = Math.max(280, el.clientWidth || 600), H = op.altura || 196, m = { t: op.totais ? 20 : 12, r: 6, b: 24, l: op.fmtEixo ? 34 : 54 };
     const tot = meses.map(c => U.soma(series, s => Math.max(0, s.v[c] || 0)));
     const max = Math.max(1, ...tot), mag = Math.pow(10, Math.floor(Math.log10(max / 4)));
     const n = max / 4 / mag, st = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag, topo = Math.ceil(max / st) * st;
@@ -97,6 +99,7 @@
         s += `<path d="M${x},${yy + h}V${yy + r}${r ? `Q${x},${yy} ${x + r},${yy}H${x + bw - r}Q${x + bw},${yy} ${x + bw},${yy + r}` : `H${x + bw}`}V${yy + h}Z" fill="${se.cor}" opacity="${!ativo || c === ativo ? 1 : 0.55}"/>`;
         base += v;
       });
+      if (op.totais && tot[i] > 0) s += `<text class="valor" x="${x + bw / 2}" y="${y(tot[i]) - 5}" text-anchor="middle" style="font-size:${bw < 14 ? 9 : 10.5}px">${U.esc((op.fmtTotal || op.fmt || U.reaisCurto)(tot[i]))}</text>`;
       const fv = op.fmt || U.reais, dica = `<b>${U.esc(op.titulo ? op.titulo(c) : U.compLonga(c))}</b><br>Total ${fv(tot[i])}${vis.map(se => `<br>${U.esc(se.nome)}: ${fv(se.v[c])}`).join('')}`;
       s += `<rect class="alvo" data-c="${c}" x="${m.l + g * i}" y="${m.t}" width="${g}" height="${ih}" data-dica="${U.esc(dica)}" style="cursor:pointer"/>`;
       if (i % cada === 0 || c === ativo) s += `<text class="eixo" x="${x + bw / 2}" y="${H - 7}" text-anchor="middle" ${c === ativo ? 'style="fill:var(--accent);font-weight:800"' : ''}>${U.esc(op.rotulo ? op.rotulo(c) : U.MES_CURTO[+c.slice(5) - 1])}</text>`;
@@ -225,13 +228,60 @@
             <div class="vf-avisos">${av.slice(0, 3).map(([t, x]) => `<div class="${t}">${x}</div>`).join('')}</div></div></div>
         </div>
       </div>
+      <div class="vf-card"><h2>Evolução mensal ${ano}<small>valores em R$ mil</small></h2>
+        <div class="legenda" style="margin:0 0 4px"><span><i style="background:var(--s2)"></i>Comissão bruta</span><span><i style="background:var(--s1)"></i>Comissão líquida</span>${vds.length ? '<span><i style="background:var(--s3)"></i>Vendas na loja</span>' : ''}</div>
+        <div class="grafico" id="gEvo"></div></div>
+      <h2 class="ad-sec" style="font:600 15px var(--f-titulo);margin:6px 0 -2px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Remuneração em detalhe · ${ano}</h2>
+      <div class="vf-card"><h2>Oportunidades<small>${U.compLonga(F.compVF)} · o que dá para recuperar ou proteger</small></h2><div class="vf-avisos" id="oport"></div></div>
+      <div class="vf-card"><h2>Remuneração mês a mês<small>em R$ · competência da venda</small></h2><div style="overflow-x:auto" id="tRem"></div></div>
+      <div class="vf-hist" id="hRem"></div>
       <p class="vf-nota">Receita = comissão paga pela operadora no extrato do mês da venda. Vendas de aparelho/chip e despesas entram aqui quando as bases forem importadas.</p>
     </div>`;
 
     G.ligarDicas(el.querySelector('#dnt'));
     const series = (lojas.length > 1 && !F.lojaVF ? porLoja.map(x => x) : [{ l: { nome: F.lojaVF ? (lojas.find(l => l.id === F.lojaVF) || {}).nome : 'Total' }, cor: 'var(--s1)' }])
       .map(x => ({ nome: x.l.nome, cor: x.cor, v: Object.fromEntries(mesesAno.map(c => [c, lojas.length > 1 && !F.lojaVF ? liq(c, x.l.id) || 0 : liq(c) || 0])) }));
-    empilhado(el.querySelector('#gMes'), mesesAno, series, F.compVF);
+    empilhado(el.querySelector('#gMes'), mesesAno, series, F.compVF, { totais: true, fmtTotal: v => (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'k' });
+    // evolução em linhas (com valores)
+    const ate = mesesAno.filter(c => c <= comps[comps.length - 1]);
+    const brutoDe = c => { const rs = ext.rubricas.filter(r => r.competencia === c && naLoja(r)); return rs.length ? RES(rs).bruto : null; };
+    const lojaVend = c => { const xs = vds.filter(v => v.dia.startsWith(c) && naLoja(v) && ['APARELHO', 'ACESSORIO', 'CHIP'].includes(v.indicador)); return xs.length ? U.soma(xs, v => v.receita) : null; };
+    const sEvo = [{ nome: 'Comissão bruta', cor: 'var(--s2)', v: ate.map(brutoDe) }, { nome: 'Comissão líquida', cor: 'var(--s1)', v: ate.map(c => liq(c)) }];
+    if (ate.some(c => lojaVend(c) != null)) sEvo.push({ nome: 'Vendas na loja', cor: 'var(--s3)', v: ate.map(lojaVend) });
+    // ---- remuneração por tipo, mês a mês
+    const resMes = c => { const rs = ext.rubricas.filter(r => r.competencia === c && naLoja(r)); if (!rs.length) return null; const o = RES(rs); o.pdv = U.soma(rs.filter(r => r.grupo === 'canvass' && /canvass pdv/i.test(r.rubrica)), r => r.valor); o.outros = o.canvass - o.pdv; o.rs = rs; return o; };
+    const RM = ate.map(resMes);
+    const TIPOS = [['basica', 'Comissão básica', 'var(--s1)'], ['acelerador', 'Aceleradores', 'var(--s2)'], ['pdv', 'Canvass PDV', 'var(--s3)'], ['outros', 'Outros incentivos', 'var(--s4)'], ['qualidade', 'Desconto de qualidade', 'var(--neg)'], ['estorno', 'Estornos', 'var(--neg)'], ['liquido', 'Líquido', 'var(--s7)']];
+    const kfmt = v => Math.abs(v) < 1000 ? Math.round(v).toLocaleString('pt-BR') : (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'k';
+    el.querySelector('#tRem').innerHTML = `<table class="t" style="min-width:${120 + ate.length * 74}px"><thead><tr><th>Tipo</th>${ate.map(c => `<th class="n">${U.compCurta(c)}</th>`).join('')}<th class="n">Acum.</th></tr></thead><tbody>
+      ${TIPOS.map(([k, n, cor]) => `<tr class="${k === 'liquido' ? 'total' : ''}"><td><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${cor};margin-right:6px"></span>${n}</td>${RM.map(o => `<td class="n ${o && o[k] < 0 ? 'neg' : ''}">${o ? U.reais(o[k], 0) : '—'}</td>`).join('')}<td class="n ${U.soma(RM, o => o ? o[k] : 0) < 0 ? 'neg' : ''}"><b>${U.reais(U.soma(RM, o => o ? o[k] : 0), 0)}</b></td></tr>`).join('')}
+      <tr><td style="color:var(--muted)">Aproveitamento (líquido ÷ bruto)</td>${RM.map(o => `<td class="n" style="color:var(--muted)">${o && o.bruto ? U.pct(o.liquido / o.bruto, 0) : '—'}</td>`).join('')}<td></td></tr></tbody></table>`;
+    el.querySelector('#hRem').innerHTML = TIPOS.map(([k, n, cor], i) => `<div class="vf-card"><h2><span style="width:10px;height:10px;border-radius:3px;display:inline-block;background:${cor}"></span>${n}<small>acum. ${U.reaisCurto(U.soma(RM, o => o ? o[k] : 0))}</small></h2><div class="grafico" id="hr${i}"></div></div>`).join('');
+    TIPOS.forEach(([k, n, cor], i) => G.linhas(el.querySelector('#hr' + i), ate.map(c => U.MES_CURTO[+c.slice(5) - 1]), [{ nome: n, cor, v: RM.map(o => o ? o[k] : null) }], { altura: 160, fmt: kfmt, fmtEixo: U.reaisCurto, titulo: n }));
+
+    // ---- oportunidades
+    {
+      const RG = CATALOGO.REGRAS_TIM, op = [];
+      const anoRM = RM.filter(Boolean);
+      if (S.recuperavel < 0) op.push(['ruim', `<b>${U.reais(-S.recuperavel, 0)}</b> estornados por documentação no mês (<b>${U.reais(-U.soma(rubs.length ? anoRM : [], o => o.recuperavel), 0)}</b> no ano). Prazo de ${RG.prazo_doc_dias} dias para enviar e liberar; o estorno aparece 120 dias depois. Conferir a documentação toda semana evita essa perda.`]);
+      const comQ = new Set(rubs.filter(r => r.grupo === 'qualidade').map(r => r.base));
+      const credQ = U.soma(rubs.filter(r => CATALOGO.GRUPOS_RUBRICA[r.grupo].credito && comQ.has(r.base)), r => r.valor);
+      if (credQ > 0) { const qt = 1 - (-S.qualidade) / credQ; op.push([qt < 0.8 ? 'alerta' : 'info', `Qualidade aplicada de <b>${U.pct(qt, 0)}</b>: cada ponto a mais vale cerca de <b>${U.reais(credQ * 0.01, 0)}</b> por mês.${qt < 0.85 ? ` Chegando a 85%, o mês renderia mais <b>${U.reais((0.85 - qt) * credQ, 0)}</b>.` : ''} A nota vem das vendas de 6 meses antes: inadimplência, cancelamento e troca para plano menor.`]); }
+      const vm = vds.filter(v => v.dia.startsWith(F.compVF) && naLoja(v) && ['CONTROLE', 'POS', 'MIGRACAO', 'FIBRA', 'UPGRADE'].includes(v.indicador));
+      const nPl = U.soma(vm, v => v.qtd);
+      if (nPl) { const app = U.soma(vm, v => v.app) / nPl; op.push([app >= RG.app_tim_vendas_min ? 'ok' : 'ruim', app >= RG.app_tim_vendas_min ? `APP TIM Vendas em <b>${U.pct(app, 0)}</b> das vendas: Canvass PDV protegido (mínimo ${U.pct(RG.app_tim_vendas_min, 0)}).` : `APP TIM Vendas em só <b>${U.pct(app, 0)}</b>: abaixo de ${U.pct(RG.app_tim_vendas_min, 0)} o Canvass PDV perde 20% (<b>${U.reais(S.pdv ? S.pdv * 0.2 : pdv * 0.2, 0)}</b> neste mês).`]); }
+      const meu = rubs.filter(r => /meu tim/i.test(r.rubrica) && CATALOGO.GRUPOS_RUBRICA[r.grupo].credito), nMeu = U.soma(meu, r => r.acessos);
+      const teveAno = re => ext.rubricas.some(r => r.competencia.startsWith(ano) && naLoja(r) && re.test(r.rubrica) && CATALOGO.GRUPOS_RUBRICA[r.grupo].credito);
+      if (nAc && !nMeu && teveAno(/meu tim/i)) op.push(['alerta', 'Nenhum acesso pago por <b>Meu TIM</b> neste mês, mas em outros meses do ano houve. Vale conferir se o app está sendo instalado na hora da venda.']);
+      else if (nAc && nMeu) { const u = nMeu / nAc; op.push([u >= 0.4 ? 'ok' : 'alerta', `Meu TIM instalado em <b>${U.pct(u, 0)}</b> dos acessos (${U.int(nMeu)} de ${U.int(nAc)}). ${u >= 0.4 ? 'Na faixa mais alta.' : 'O valor por acesso sobe por faixa de uso; acima de 40% fica na faixa mais alta. Instalar na loja, na hora da venda.'}`]); }
+      const dacc = rubs.filter(r => /dacc|d[eé]bito autom/i.test(r.rubrica) && CATALOGO.GRUPOS_RUBRICA[r.grupo].credito), nD = U.soma(dacc, r => r.acessos);
+      if (nAc && !nD && teveAno(/dacc|d[eé]bito autom/i)) op.push(['alerta', 'Nenhum <b>débito automático</b> pago neste mês, mas em outros meses houve.']);
+      else if (nAc && nD) op.push(['info', `Débito automático em <b>${U.pct(nD / nAc, 0)}</b> dos acessos (${U.int(nD)}). Cada adesão paga um valor fixo e ainda ajuda a qualidade (menos inadimplência).`]);
+      if (!S.acelerador && S.bruto) op.push(['ruim', 'Sem acelerador de atingimento neste mês: o grupo não chegou a 80% da meta de faturamento ou do gross de algum produto.']);
+      if (falta.length) op.push(['alerta', `Falta o extrato de ${U.compCurta(F.compVF)} de <b>${falta.map(x => U.esc(x.l.nome)).join(', ')}</b>.`]);
+      el.querySelector('#oport').innerHTML = op.map(([t, x]) => `<div class="${t}">${x}</div>`).join('') || '<div class="ok">Nenhuma oportunidade identificada neste mês.</div>';
+    }
+    G.linhas(el.querySelector('#gEvo'), ate.map(c => U.MES_CURTO[+c.slice(5) - 1]), sEvo, { altura: 230, fmt: v => (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'k', fmtEixo: U.reaisCurto, titulo: 'evolução mensal' });
     const ir = c => { if (comps.includes(c)) { F.compVF = c; render(el, { App }); } };
     el.querySelectorAll('#gMes .alvo').forEach(r => r.addEventListener('click', () => ir(r.dataset.c)));
     el.querySelectorAll('#meses .vf-mes').forEach(b => b.onclick = () => ir(b.dataset.c));
