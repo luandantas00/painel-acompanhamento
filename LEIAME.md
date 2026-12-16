@@ -92,3 +92,10 @@ GitHub Pages: repositório próprio, enviar o conteúdo da pasta (index.html na 
 - Confirmar o que é o campo `info4` do extrato.
 - Alíquota de impostos (Cadastros > Parâmetros) e despesas fixas (Lançamentos) para o DRE ficar completo.
 - Página "Esqueci a senha" (hoje o empresário gera o link pela função `usuarios`, ação `link`).
+
+
+## Novidades 16/12/2026 (v4)
+- **Acompanhamento diário**: cartões por indicador (realizado, meta, atingimento, projeção, variação mês/ano), matriz dia × indicador, tabelas por loja e por vendedor com meta e %, drive diário por vendedor **com seletor de produto** (total de planos, Controle, Pós, Migração, Chip etc.), qualidade da venda e histórico do ano em gráficos de linha com números.
+- **Cadastros › Metas**: meta por loja e por vendedor, por indicador; copiar do mês anterior; dividir a meta da loja entre os vendedores.
+- **Visão financeira**: evolução mensal em linhas; "Remuneração em detalhe" com oportunidades (documentação, qualidade, APP TIM Vendas, Meu TIM, débito automático, acelerador), tabela mês a mês por tipo e um gráfico de linha por tipo.
+- **Celular**: títulos quebram linha, colunas de nomes fixas ao rolar tabelas, cores fixas por indicador.
