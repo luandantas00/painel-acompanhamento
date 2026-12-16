@@ -99,3 +99,10 @@ GitHub Pages: repositório próprio, enviar o conteúdo da pasta (index.html na 
 - **Cadastros › Metas**: meta por loja e por vendedor, por indicador; copiar do mês anterior; dividir a meta da loja entre os vendedores.
 - **Visão financeira**: evolução mensal em linhas; "Remuneração em detalhe" com oportunidades (documentação, qualidade, APP TIM Vendas, Meu TIM, débito automático, acelerador), tabela mês a mês por tipo e um gráfico de linha por tipo.
 - **Celular**: títulos quebram linha, colunas de nomes fixas ao rolar tabelas, cores fixas por indicador.
+
+## Novidades 16/12/2026 (v5) — Acompanhamento diário comercial
+O módulo agora tem três telas:
+- **Painel do mês**: base da variação (projeção contra o mês fechado ou real até o mesmo dia), ordenação (ranking, % de atingimento, nome), um cartão por indicador e a **Abertura por indicador**: clique no indicador para abrir por loja e na loja para ver os vendedores. Colunas: real, projeção, meta, % de atingimento, variação do mês, variação do ano, acumulado do ano e necessidade por dia.
+- **Venda diária e conversão**: escolha loja e indicador; barras por dia com média e meta do dia; conversão em plano (planos ÷ linhas vendidas), portabilidade, migração, APP TIM Vendas, eSIM e ticket por loja e vendedor; drive diário por vendedor; histórico do ano.
+- **Metas do vendedor** (o vendedor só vê esta, com o nome "Minha meta"): todas as lojas, abre a loja e escolhe o vendedor; "Se seguir assim" (projeção ÷ meta) ou "Como estou hoje" (real ÷ meta); um cartão por indicador com meta por dia, ritmo e quanto falta por dia.
+- O vendedor é ligado ao acesso dele em Cadastros › Equipe (campo de acesso do vendedor).

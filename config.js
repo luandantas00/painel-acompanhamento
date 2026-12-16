@@ -11,5 +11,5 @@ window.APP_CONFIG = {
   operadora: "TIM",
   supabaseUrl: "https://khiboajdwdorstxaycya.supabase.co",
   supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtoaWJvYWpkd2RvcnN0eGF5Y3lhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MjgxMjgsImV4cCI6MjExMzAwNDEyOH0.nLe7IovZbgoXZ4Ba2UKvLYDfQ0oBObujTscr6L5yo3I",
-  versao: "2026-12-16-4"
+  versao: "2026-12-16-5"
 };
