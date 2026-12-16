@@ -286,14 +286,44 @@
           <option value="nome" ${F.ordAD === 'nome' ? 'selected' : ''}>Nome</option></select></label>
         ${App.pode('admin') ? '<a class="btn peq" href="#cadastros/metas" style="margin-left:auto">Lançar metas</a>' : ''}
       </div>
-      <div class="ad-kpis">${LIN.map(cartao).join('')}</div>
       <div class="ad-cab"><h2>Abertura por indicador<small>${multi ? 'clique no indicador para abrir por loja e na loja para ver os vendedores' : 'clique no indicador para ver os vendedores'}</small></h2>
         <button class="btn peq" id="btTodos">${LIN.every(c => F.abAD.has(c)) ? 'Fechar todos' : 'Abrir todos'}</button></div>
       <div class="ad-ab" id="ab">${LIN.map(c => linha(c, corInd(c), U.esc(nomeInd(c)), multi ? 'ranking por loja' : 'ranking dos vendedores', tot(c), true, () => lojaRows(c))).join('')}</div>
       <p class="ad-nota" style="margin:0">Projeção = ritmo por dia útil × dias úteis do mês. % Ating. = real ÷ meta (a cor segue a projeção: verde fecha a meta, amarelo chega a 85%, vermelho abaixo). Nec/dia = quanto falta ÷ dias úteis restantes. Var. mês e ano: ${F.baseAD === 'dia' ? 'real até o mesmo dia do mês anterior e do ano anterior' : 'projeção contra o mês anterior fechado e o mesmo mês do ano anterior'}. Planos = Controle, Pós, Migração, Fibra e Upgrade.</p>
+
+      <div class="ad-card"><h3>Histórico de vendas ${X.ano}<small id="hSub"></small></h3>
+        ${multi ? `<div class="ad-chips" id="hLoja" style="margin-bottom:8px"><span class="rot">Loja</span><button class="ad-chip ${!F.lojaHI ? 'ativo' : ''}" data-l=""><i></i>Todas as lojas</button>${lojas.map(l => `<button class="ad-chip ${F.lojaHI === l.id ? 'ativo' : ''}" data-l="${l.id}"><i></i>${U.esc(l.nome)}</button>`).join('')}</div>` : ''}
+        <div class="ad-chips" id="hInd"><span class="rot">Indicador</span>${[TOT, ...cods].map(x => `<button class="ad-chip ${x === F.indHI ? 'ativo' : ''}" data-i="${x}" style="--c:${corInd(x)}"><i></i>${U.esc(nomeInd(x))}</button>`).join('')}</div>
+        <div id="gHist" style="margin-top:10px"></div>
+        <div class="ad-leg" id="hLeg"></div></div>
+      <div class="ad-card"><h3>Histórico por vendedor<small id="hvSub"></small></h3><div class="ad-tw"><table class="ad-t ad-hv" id="hVend"></table></div></div>
     </div>`;
 
+    // ---- histórico do ano (barras) e por vendedor
+    if (![TOT, ...cods].includes(F.indHI)) F.indHI = TOT;
+    if (F.lojaHI && !lojas.some(l => l.id === F.lojaHI)) F.lojaHI = '';
+    const hc = F.indHI, hl = X.travaLoja || F.lojaHI || '', hcor = corInd(hc);
+    const fH = v => !hl || v.loja_id === hl;
+    const mesesH = Array.from({ length: 12 }, (_, i) => `${X.ano}-${String(i + 1).padStart(2, '0')}`).filter(m => m <= X.meses[X.meses.length - 1]);
+    const ptsH = mesesH.map(m => ({ m, q: X.real(m, hc, fH), meta: metaDe(m, hc, hl || null, null) }));
+    barrasMes(el.querySelector('#gHist'), ptsH, hcor, mes);
+    const totH = U.soma(ptsH, p => p.q || 0), comV = ptsH.filter(p => p.q != null);
+    el.querySelector('#hSub').textContent = `${nomeInd(hc)} · ${hl ? (lojas.find(l => l.id === hl) || {}).nome : 'todas as lojas'} · acumulado ${U.int(totH)} · média ${n1(comV.length ? totH / comV.length : 0)} por mês`;
+    el.querySelector('#hLeg').innerHTML = `<span><i style="background:${hcor}"></i>Mês selecionado</span><span><i style="background:${hcor};opacity:.45"></i>Demais meses</span>${ptsH.some(p => p.meta) ? '<span><i class="lm"></i>Meta do mês</span>' : ''}<span>Variação sobre o mês anterior embaixo de cada barra.</span>`;
+    // por vendedor: linhas = vendedores que venderam no ano, colunas = meses
+    const anoH = base.filter(v => v.dia.startsWith(X.ano) && fH(v));
+    const vendH = [...new Set(anoH.map(v => v.vendedor))].map(n => ({ n, vs: mesesH.map(m => X.real(m, hc, v => v.vendedor === n && fH(v)) || 0) })).map(o => ({ ...o, t: U.soma(o.vs, x => x) })).filter(o => o.t).sort((a, b) => b.t - a.t);
+    const mxV = Math.max(1, ...vendH.flatMap(o => o.vs));
+    const celH = q => q ? `background:color-mix(in srgb, ${hcor} ${Math.round(12 + q / mxV * 70)}%, var(--surface));color:${q / mxV > 0.55 ? '#fff' : 'var(--ink)'}` : 'color:var(--faint)';
+    const idxM = mesesH.indexOf(mes);
+    el.querySelector('#hvSub').textContent = `${nomeInd(hc)} · ${vendH.length} vendedores · ordenado pelo acumulado do ano`;
+    el.querySelector('#hVend').innerHTML = `<thead><tr><th>Vendedor</th>${mesesH.map(m => `<th style="${m === mes ? 'color:var(--ink)' : ''}">${U.MES_CURTO[+m.slice(5) - 1]}</th>`).join('')}<th>Acum.</th><th>Média</th><th>Var. mês</th></tr></thead><tbody>
+      ${vendH.map((o, i) => { const ativos = o.vs.filter(Boolean).length; return `<tr><td><span class="ad-pos">${i + 1}</span>${U.esc(curto(o.n))}</td>${o.vs.map((q, j) => `<td style="text-align:center;font-weight:750;${celH(q)};${mesesH[j] === mes ? 'outline:2px solid var(--ink);outline-offset:-2px' : ''}">${q || '·'}</td>`).join('')}<td><b>${U.int(o.t)}</b></td><td>${n1(ativos ? o.t / ativos : 0)}</td><td>${idxM > 0 ? varTxt(varia(o.vs[idxM], o.vs[idxM - 1])) : '—'}</td></tr>`; }).join('')}
+      <tr class="total"><td>Total</td>${mesesH.map((m, j) => `<td style="text-align:center">${U.int(U.soma(vendH, o => o.vs[j]))}</td>`).join('')}<td>${U.int(U.soma(vendH, o => o.t))}</td><td></td><td>${idxM > 0 ? varTxt(varia(U.soma(vendH, o => o.vs[idxM]), U.soma(vendH, o => o.vs[idxM - 1]))) : '—'}</td></tr></tbody>`;
+
     const re = () => painel(el, { App });
+    el.querySelectorAll('#hInd button').forEach(b => b.onclick = () => { F.indHI = b.dataset.i; const y = scrollY; re().then(() => scrollTo(0, y)); });
+    el.querySelectorAll('#hLoja button').forEach(b => b.onclick = () => { F.lojaHI = b.dataset.l; const y = scrollY; re().then(() => scrollTo(0, y)); });
     ligarMeses(el, X, re);
     el.querySelector('#selBase').onchange = e => { F.baseAD = e.target.value; re(); };
     el.querySelector('#selOrd').onchange = e => { F.ordAD = e.target.value; re(); };
@@ -321,6 +351,25 @@
     });
     if (metaDia) s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(metaDia)}" y2="${y(metaDia)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="2 4"/><text x="${m.l + iw + 6}" y="${y(metaDia) + (Math.abs(y(metaDia) - y(media)) < 16 && metaDia > media ? -4 : 4)}" style="font:600 12px var(--f-corpo);fill:var(--muted)">meta ${n1(metaDia)}</text>`;
     s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(media)}" y2="${y(media)}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="7 4"/><text x="${m.l + iw + 6}" y="${y(media) + (metaDia && Math.abs(y(metaDia) - y(media)) < 16 && metaDia <= media ? -4 : metaDia && Math.abs(y(metaDia) - y(media)) < 16 ? 14 : 4)}" style="font:700 12px var(--f-corpo);fill:var(--ink)">méd ${n1(media)}</text>`;
+    el.innerHTML = s + '</svg>'; G.ligarDicas(el);
+  }
+
+  function barrasMes(el, pts, cor, mesSel) {
+    const W = Math.max(320, el.clientWidth || 800), H = 290, m = { l: 36, r: 12, t: 26, b: 44 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b, mx = Math.max(5, ...pts.map(p => Math.max(p.q || 0, p.meta || 0))) * 1.15;
+    const ex = Math.pow(10, Math.floor(Math.log10(mx))), passo = mx / ex > 5 ? ex : mx / ex > 2 ? ex / 2 : ex / 5;
+    const y = v => m.t + ih - v / mx * ih, bw = iw / Math.max(1, pts.length);
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="histórico de vendas por mês">`;
+    for (let v = 0; v <= mx; v += passo) s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" style="font:500 11px var(--f-corpo);fill:var(--muted)">${Math.round(v)}</text>`;
+    pts.forEach((p, i) => {
+      const x = m.l + i * bw + bw * 0.18, w = bw * 0.64, q = p.q || 0, ant = i ? pts[i - 1].q : null, vr = varia(p.q, ant);
+      const dica = `<b>${U.compLonga(p.m)}</b><br>Vendas: ${p.q == null ? 'sem dados' : U.int(q)}${p.meta ? `<br>Meta: ${U.int(p.meta)} (${pctTxt(q / p.meta)})` : ''}${vr != null ? `<br>Contra o mês anterior: ${vr > 0 ? '+' : ''}${Math.round(vr * 100)}%` : ''}`;
+      s += `<rect x="${x}" y="${y(q)}" width="${w}" height="${Math.max(0, q / mx * ih)}" rx="${Math.min(6, w / 4)}" fill="${cor}" opacity="${p.m === mesSel ? 1 : .45}" data-dica="${U.esc(dica)}"/>`;
+      if (p.meta) s += `<line x1="${x - 3}" x2="${x + w + 3}" y1="${y(p.meta)}" y2="${y(p.meta)}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="3 3"/>`;
+      if (p.q != null) s += `<text x="${x + w / 2}" y="${y(q) - 7}" text-anchor="middle" style="font:700 ${bw > 50 ? 14 : 11}px var(--f-titulo);fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px">${U.int(q)}</text>`;
+      s += `<text x="${x + w / 2}" y="${H - 26}" text-anchor="middle" style="font:${p.m === mesSel ? 800 : 500} 12px var(--f-corpo);fill:${p.m === mesSel ? 'var(--ink)' : 'var(--muted)'}">${U.MES_CURTO[+p.m.slice(5) - 1]}</text>`;
+      if (vr != null && bw > 34) s += `<text x="${x + w / 2}" y="${H - 9}" text-anchor="middle" style="font:700 11px var(--f-corpo);fill:${vr > 0.005 ? 'var(--ok)' : vr < -0.005 ? 'var(--ruim)' : 'var(--muted)'}">${vr > 0 ? '+' : ''}${Math.round(vr * 100)}%</text>`;
+    });
     el.innerHTML = s + '</svg>'; G.ligarDicas(el);
   }
 
