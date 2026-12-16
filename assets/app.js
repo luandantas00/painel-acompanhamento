@@ -54,7 +54,7 @@
     modulos() {
       return (window.MODULOS || []).filter(m => !m.pai && m.papeis.some(p => App.pode(p)) && (!m.soPara || m.soPara.includes(App.papel))).sort((a, b) => a.ordem - b.ordem);
     },
-    subs(id) { return (window.MODULOS || []).filter(m => m.pai === id && m.papeis.some(p => App.pode(p))).sort((a, b) => a.ordem - b.ordem); },
+    subs(id) { return (window.MODULOS || []).filter(m => m.pai === id && m.papeis.some(p => App.pode(p)) && (!m.soPara || m.soPara.includes(App.papel))).sort((a, b) => a.ordem - b.ordem); },
 
     rota() {
       const [m, s] = location.hash.replace(/^#\/?/, '').split('/');
@@ -115,10 +115,10 @@
       nav.innerHTML = App.modulos().map(m => `<a href="#${m.id}" class="lat-item ${m === mod ? 'ativo' : ''}" title="${U.esc(nm(m))}">${ico(m.icone || m.id)}<span>${U.esc(nm(m))}</span></a>`).join('');
       if (!mod) { el.innerHTML = '<div class="vazio"><h2>Sem módulos liberados</h2><p>Seu perfil ainda não tem acesso a nenhuma tela.</p></div>'; return; }
       document.title = nm(mod) + ' · ' + (CFG.nome || 'Painel');
-      document.getElementById('trilha').innerHTML = `<b>${U.esc(nm(mod))}</b>${sub && subs.length > 1 ? `<span class="tr-sub">›</span><span class="tr-sub">${U.esc(sub.nome)}</span>` : ''}`;
+      document.getElementById('trilha').innerHTML = `<b>${U.esc(nm(mod))}</b>${sub && subs.length > 1 ? `<span class="tr-sub">›</span><span class="tr-sub">${U.esc(nm(sub))}</span>` : ''}`;
       const alvo = sub || mod;
       let html = '';
-      if (subs.length > 1) html += `<div class="subabas" role="tablist">${subs.map(x => `<button role="tab" data-s="${x.id}" class="${x === sub ? 'ativo' : ''}">${U.esc(x.nome)}</button>`).join('')}</div>`;
+      if (subs.length > 1) html += `<div class="subabas" role="tablist">${subs.map(x => `<button role="tab" data-s="${x.id}" class="${x === sub ? 'ativo' : ''}">${U.esc(nm(x))}</button>`).join('')}</div>`;
       el.innerHTML = html + '<div id="tela"></div>';
       el.querySelectorAll('.subabas button').forEach(b => b.onclick = () => { location.hash = mod.id + '/' + b.dataset.s; });
       const tela = document.getElementById('tela');
