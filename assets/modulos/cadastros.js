@@ -32,7 +32,12 @@
     if (!e) { el.innerHTML = '<div class="aviso">Seu usuário não está ligado a uma empresa.</div>'; return; }
     el.innerHTML = `<section class="cartao"><h2>Empresa</h2><p class="sub">O nome aparece no menu e no topo do painel para todos os acessos desta empresa.</p>
       <div class="form" style="max-width:520px"><label>Nome da empresa<input class="ent" id="eN" value="${U.esc(e.nome || '')}"></label>
-      <div><button class="btn pri" id="eS">Salvar</button></div></div></section>`;
+      <div><button class="btn pri" id="eS">Salvar</button></div></div></section>
+      <section class="cartao" style="margin-top:14px"><div class="cabeca" style="margin:0 0 8px"><div><h2>Empresário</h2><p class="sub" style="margin:2px 0 0">Quem vê tudo desta empresa, inclusive o financeiro.</p></div>
+        <button class="btn pri peq" id="eEmp">+ Cadastrar empresário</button></div><div id="eLista" class="sub">carregando…</div></section>`;
+    DB.listar('perfis').then(ps => { const a = ps.filter(p => p.papel === 'admin');
+      el.querySelector('#eLista').innerHTML = a.length ? a.map(p => `<div style="padding:6px 0;border-bottom:1px solid var(--line-2)"><b>${U.esc(p.nome || '—')}</b> · ${U.esc(p.email || '')} ${p.ativo === false ? '<span class="etq cinza">Desativado</span>' : '<span class="etq ok">✓ Ativo</span>'}</div>`).join('') : 'Nenhum empresário cadastrado ainda.'; }).catch(() => { el.querySelector('#eLista').textContent = ''; });
+    el.querySelector('#eEmp').onclick = () => { window._abrirEmp = true; location.hash = 'cadastros/usuarios'; };
     el.querySelector('#eS').onclick = async () => {
       const nome = el.querySelector('#eN').value.trim(); if (!nome) return App.toast('Informe o nome.', true);
       await DB.salvar('empresas', { id: e.id, nome }); Dados.invalidar('empresa'); App.toast('Nome salvo.'); App.montar();
@@ -102,6 +107,7 @@
       } catch (e) { App.toast(e.message || String(e), true); }
     };
     el.querySelector('#btEmp').onclick = () => abrir('admin');
+    if (window._abrirEmp) { window._abrirEmp = false; abrir('admin'); }
     el.querySelector('#btNovo').onclick = () => abrir('vendedor');
     // perfil empresário: loja "Todas"; gerente/vendedor: obriga escolher loja
     if (!window._ligaUP) window._ligaUP = document.addEventListener('change', function (e) { if (e.target && e.target.id === 'uP') { const l = document.getElementById('uL'); if (l && e.target.value === 'admin') l.value = ''; } }) || 1;

@@ -218,7 +218,7 @@
         }
         throw new Error('Função disponível só com o Supabase ligado.');
       }
-      const { data, error } = await sb.functions.invoke(nome, { body: { site: location.origin + location.pathname, ...corpo } });
+      const { data, error } = await sb.functions.invoke(nome, { body: { site: location.origin + location.pathname, empresa_id: sessao && sessao.empresa_id, ...corpo } });
       if (error) { let msg = error.message; try { const j = await error.context.json(); if (j && j.erro) msg = j.erro; } catch (e) { } throw new Error(msg); }
       if (data && data.erro) throw new Error(data.erro);
       return data;
