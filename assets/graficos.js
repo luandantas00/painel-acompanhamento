@@ -151,11 +151,45 @@
     alvo.addEventListener('mouseleave', () => { cruz.style.display = 'none'; pt.style.display = 'none'; esconder(); });
   }
 
+
+  /* Linhas (uma ou mais séries) com o valor escrito em cada ponto.
+     rotulos: ['jan','fev',…]; series: [{nome, cor, v:[n|null…], tracejada}] ; op: {altura, fmt, fmtEixo, titulo} */
+  function linhas(el, rotulos, series, op) {
+    op = op || {};
+    const W = Math.max(260, el.clientWidth || 600), H = op.altura || 190;
+    const m = { t: 22, r: 14, b: 24, l: op.semEixo ? 10 : 46 };
+    const vals = series.flatMap(s => s.v.filter(v => v != null));
+    if (!vals.length) { el.innerHTML = '<p class="sub" style="margin:8px 0">Sem dados.</p>'; return; }
+    let max = Math.max(...vals), min = Math.min(0, ...vals);
+    const st = passo(max - min || 1); max = Math.ceil(max / st) * st || st; min = Math.floor(min / st) * st;
+    const n = rotulos.length, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const pad = 14, x = i => m.l + pad + (n <= 1 ? (iw - 2 * pad) / 2 : i / (n - 1) * (iw - 2 * pad)), y = v => m.t + (max - v) / (max - min || 1) * ih;
+    const fmt = op.fmt || (v => v.toLocaleString('pt-BR')), fmtE = op.fmtEixo || fmt;
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${esc(op.titulo || 'evolução')}">`;
+    if (!op.semEixo) for (let v = min; v <= max + 1e-9; v += st) s += `<line class="${v === 0 ? 'base' : 'grade'}" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text class="eixo" x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${esc(fmtE(v))}</text>`;
+    else s += `<line class="base" x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}"/>`;
+    rotulos.forEach((r, i) => { s += `<text class="eixo" x="${x(i)}" y="${H - 7}" text-anchor="middle">${esc(r)}</text>`; });
+    series.forEach((se, k) => {
+      let d = '', pen = false;
+      se.v.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i) + ',' + y(v); pen = true; });
+      s += `<path d="${d}" fill="none" stroke="${se.cor}" stroke-width="${se.tracejada ? 1.5 : 2}" ${se.tracejada ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round"/>`;
+      if (se.tracejada) return;
+      se.v.forEach((v, i) => {
+        if (v == null) return;
+        const acima = k % 2 === 0;
+        s += `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${se.cor}" stroke="var(--surface)" stroke-width="1.5"/>`;
+        s += `<text class="valor" x="${x(i)}" y="${acima ? y(v) - 8 : y(v) + 15}" text-anchor="middle" style="font-size:10.5px">${esc(fmt(v))}</text>`;
+        s += `<rect class="alvo" x="${x(i) - 12}" y="${m.t}" width="24" height="${ih}" data-dica="${esc(`<b>${esc(rotulos[i])}</b>${series.filter(q => q.v[i] != null).map(q => `<br>${esc(q.nome)}: ${esc(fmt(q.v[i]))}`).join('')}`)}"/>`;
+      });
+    });
+    el.innerHTML = s + '</svg>'; ligarDicas(el);
+  }
+
   /* barrinha horizontal para dentro de tabelas */
   function mini(v, max, cor) {
     const w = max > 0 ? Math.max(0, Math.min(100, Math.abs(v) / max * 100)) : 0;
     return `<span class="mini"><i style="width:${w}%;background:${cor || 'var(--s1)'}"></i></span>`;
   }
 
-  window.G = { barras, divergente, ponte, linha, mini, ligarDicas, esconder };
+  window.G = { barras, divergente, ponte, linha, linhas, mini, ligarDicas, esconder };
 })();

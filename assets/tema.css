@@ -218,4 +218,6 @@ td .pos, .pos { color: var(--ok); }
   table.t.cartoes tr.sub td:first-child { padding-left: 0; }
   table.t.cartoes td:empty, table.t.cartoes td[data-r=""] { display: none; }
   .mini { display: none; }
+  .vf-card h2 { flex-wrap: wrap; }
+  .vf-card h2 small { margin-left: 0 !important; flex-basis: 100%; font-weight: 600; }
 }

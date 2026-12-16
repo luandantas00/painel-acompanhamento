@@ -52,7 +52,7 @@
     },
 
     modulos() {
-      return (window.MODULOS || []).filter(m => !m.pai && m.papeis.some(p => App.pode(p))).sort((a, b) => a.ordem - b.ordem);
+      return (window.MODULOS || []).filter(m => !m.pai && m.papeis.some(p => App.pode(p)) && (!m.soPara || m.soPara.includes(App.papel))).sort((a, b) => a.ordem - b.ordem);
     },
     subs(id) { return (window.MODULOS || []).filter(m => m.pai === id && m.papeis.some(p => App.pode(p))).sort((a, b) => a.ordem - b.ordem); },
 
