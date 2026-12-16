@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Painel de Acompanhamento</title>
+<meta name="claude:search" content="Painel de gestão para revenda de telefonia: lê o extrato de comissão da operadora e o caixa da loja, mostra comissão bruta e líquida, descontos, estornos, fluxo de caixa, DRE e lançamentos. Abas no topo, cartões de números, gráficos de barras e cascata, tema claro e escuro. Também chamado de dashboard financeiro e comercial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap">
+<script>try{var t=localStorage.getItem('painel-tema');if(t)document.documentElement.setAttribute('data-tema',t);}catch(e){}</script>
+</head>
+<body>
+<div id="raiz"><p style="font-family:system-ui;padding:40px;color:#666">Carregando…</p></div>
+<script src="config.js"></script>
+<script>
+/* Carrega os arquivos na ordem, com ?v=versao para furar o cache a cada publicação. */
+(function () {
+  var v = encodeURIComponent((window.APP_CONFIG || {}).versao || Date.now());
+  var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'assets/tema.css?v=' + v; document.head.appendChild(css);
+  var arquivos = [
+    'assets/catalogo.js', 'assets/db.js', 'assets/graficos.js',
+    // leitores de cada fonte (trocar de operadora/sistema = trocar aqui)
+    'assets/adaptadores/tim-extrato.js', 'assets/adaptadores/caixa.js', 'assets/adaptadores/vendas.js',
+    // módulos de tela
+    'assets/modulos/dados.js', 'assets/modulos/aguardando.js', 'assets/modulos/extrato.js', 'assets/modulos/visao.js', 'assets/modulos/vendas.js', 'assets/modulos/fluxo.js',
+    'assets/modulos/dre.js', 'assets/modulos/lancamentos.js', 'assets/modulos/importar.js', 'assets/modulos/cadastros.js', 'assets/modulos/plataforma.js',
+    // casca: login, menu, rotas
+    'assets/app.js'
+  ];
+  (function prox(i) {
+    if (i >= arquivos.length) return;
+    var s = document.createElement('script'); s.src = arquivos[i] + '?v=' + v;
+    s.onload = function () { prox(i + 1); };
+    s.onerror = function () { document.getElementById('raiz').innerHTML = '<p style="font-family:system-ui;padding:40px;color:#c0262d">Não foi possível carregar ' + arquivos[i] + '. Confira se a pasta assets foi publicada inteira.</p>'; };
+    document.body.appendChild(s);
+  })(0);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+# Painel de Acompanhamento (TIM) — documento de passagem
+
+Projeto do Luan Sadraque Dantas. Primeiro cliente: a empresa de um amigo (Azzurra Telecom, revenda TIM, Vitória da Conquista/BA).
+A ideia é fornecer o mesmo painel a outros empresários: o nome do app é fixo ("Painel de Acompanhamento", em config.js) e o nome de cada empresa vem do banco (Cadastros > Empresa), aparecendo no menu e no topo.
+Mesmo molde do Painel Unificado da LIGCEL, mas **totalmente separado** dele: outro repositório, outro projeto Supabase e outro e-mail de administrador.
+
+## Arquitetura
+
+Site estático (JavaScript puro, sem build) + Supabase (login e banco). Pensado para trocar peças sem mexer no resto:
+
+```
+index.html            carrega os arquivos na ordem, com ?v=versao (fura cache)
+config.js             nome, operadora, Supabase (vazio = modo demonstração), versao
+assets/
+  tema.css            identidade visual (só variáveis no topo)
+  catalogo.js         utilitários + regras da operadora (indicadores, plano de contas, classificação das rubricas)
+  db.js               camada de dados: motor "demo" (navegador) e motor "supabase" com a mesma interface
+  graficos.js         gráficos em SVG (barras, divergente, ponte, linha) com dica ao passar o mouse
+  adaptadores/        UM LEITOR POR FONTE — trocar de operadora/sistema = trocar aqui
+    tim-extrato.js    extrato de comissão TIM (CSV "espelho") -> blocos agregados por loja/competência
+    caixa.js          RelMovimentoCaixa.xls do sistema da loja -> totais do dia + itens agregados
+    vendas.js         AGUARDANDO arquivo de exemplo (formato de saída já definido no comentário)
+  modulos/            telas; cada uma se registra em window.MODULOS com os perfis que podem ver
+    dados.js          leitura com cache (Dados.extrato(), Dados.caixa()…) + carregarXLSX()
+    extrato.js        Financeiro > Comissão da operadora
+    fluxo.js          Financeiro > Fluxo de caixa
+    dre.js            Financeiro > DRE
+    lancamentos.js    Financeiro > Lançamentos (com planilha modelo)
+    importar.js       Importar dados (prévia antes de gravar; reimportar substitui)
+    cadastros.js      Lojas, Acessos, Indicadores, Plano de contas, Parâmetros
+    aguardando.js     Vendas, Acompanhamento e Comissão (esperando a base de vendas)
+  app.js              casca: login, topo com módulos, subabas, rotas (#modulo/subaba), avisos
+supabase/
+  schema.sql          tabelas + regras de acesso (RLS) + semear_empresa()
+  functions/usuarios        cria acessos e gera link de convite/nova senha
+  functions/operadora-api   esqueleto da integração por API (aguardando documentação)
+```
+
+Layout (pedido do Luan, 13/12): menu lateral vertical estilo aplicativo, em azul próximo ao da operadora (variáveis --lat-1/2/3 em tema.css), com o nome da empresa logo abaixo do nome do app; subdivisões de cada módulo em abas (pílulas) dentro da tela; barra superior com trilha (módulo › subaba) e nome da empresa. No celular o menu vira gaveta (botão ☰) e as tabelas viram cartões. Tema claro e escuro. Sem logotipo da operadora: o ícone é genérico.
+
+## Perfis
+
+| Perfil | Vê |
+|---|---|
+| dono (Luan) | tudo, todas as empresas |
+| admin = Empresário | tudo da empresa: vendas, financeiro, comissão de todos, importação, cadastros |
+| gerente | Acompanhamento da própria loja (financeiro bloqueado no banco) |
+| vendedor | só o próprio resultado e a própria comissão (bloqueado no banco, não só na tela) |
+
+## Bases recebidas (dez/2026)
+
+- **relatorio.csv** — extrato de comissão TIM, competência jul/2026, gerado em 07/12/2026, 1.137 linhas, 1 PDV (CNPJ …0003-39).
+  Líquido R$ 21.572,75 = R$ 29.304,71 de comissão do mês − R$ 4.718,06 de qualidade − R$ 3.013,90 de estornos (conferido contra o arquivo).
+  Colunas de nome/CPF do cliente vêm vazias. `info4` traz 2 nomes de pessoa (vendedor? responsável?) — **a confirmar**; hoje não é usado.
+  "Canvass PDV B" (R$ 7.418,03, 25% do bruto) vem com produto vazio: aparece como "Bônus da loja (sem produto)".
+- **RelMovimentoCaixa.xls** — fechamento de caixa de um dia (11 vendas de chip, R$ 180,02, saldo do caixa R$ 29.311,18).
+  **Não traz a data**: ela é informada na importação (sugestão = data do arquivo). Traz nome e CPF de cliente, que são ignorados.
+
+## Regras decididas
+
+- Só números agregados no banco. O telefone (GSM) do extrato é usado em memória para contar acessos únicos e descartado.
+- Reimportar mesma loja + competência (extrato) ou mesma loja + dia (caixa) substitui.
+- Loja do extrato = CNPJ do PDV; loja do caixa = cidade no título "CAIXA …". Se não achar, a prévia propõe criar a loja.
+- Rubricas do extrato: básica, aceleradores, canvass (créditos); qualidade e estornos (descontos); saldos anteriores.
+  Estorno por "DOC COM ANOMALIA" ou "DOC NAO ENVIADA NO PRAZO" = evitável; downgrade e penalidade = regra comercial.
+- DRE por competência: comissão entra no mês do extrato (mês da venda). Lançamentos da categoria 1.1 (recebimento da comissão) ficam fora do DRE para não contar em dobro.
+  Não lançar vendas à mão em loja que importa o caixa (contaria duas vezes).
+- Fluxo de caixa pela data: créditos e débitos do caixa + lançamentos. Botão "Lançar como previsão" cria a entrada prevista da comissão de cada extrato.
+
+## Banco de dados (produção) — já criado em 16/12/2026
+
+- Supabase, conta "AutoGestão" (plano gratuito), projeto **painel-acompanhamento** (ref `khiboajdwdorstxaycya`, região São Paulo). O projeto `autogestao-oficina` foi **pausado** para liberar a vaga do plano gratuito (os dados dele continuam guardados; reativar pelo painel do Supabase quando precisar, desde que outro seja pausado).
+- Estrutura aplicada (`supabase/schema.sql`, migração `estrutura_inicial`), função `usuarios` publicada, empresa **Azzurra Telecom** criada com indicadores e plano de contas.
+- `config.js` já aponta para o projeto (só a chave pública "anon"). A prévia no Claude usa uma cópia do config sem Supabase (modo demonstração), porque a página de prévia não pode acessar servidores externos.
+- **Plataforma para vários clientes**: um banco só; cada empresa separada pelas regras de acesso. O dono (Luan) tem o módulo **Plataforma**: cria empresas, entra em uma por vez e gera o convite do empresário de cada uma. O empresário cria gerentes e vendedores em Cadastros › Acessos.
+
+### Primeiro acesso (dono)
+1. Supabase › Authentication › Users › Add user › Create new user: e-mail e senha do Luan, marcar "Auto Confirm User".
+2. Passar o e-mail para o Claude ligar como dono (SQL: `insert into perfis (id, email, nome, papel) select id, email, 'Luan', 'dono' from auth.users where email = '…';`).
+3. Authentication › Sign In / Providers › Email: desligar "Allow new users to sign up" (só entra por convite).
+
+### Publicar o site
+GitHub Pages: repositório próprio, enviar o conteúdo da pasta (index.html na raiz), Settings › Pages › branch main, pasta /. A cada versão nova, subir os arquivos alterados (o `config.js` traz o número da versão para furar o cache).
+
+## Pendências
+
+- Demonstrativo de vendas dos outros meses e das lojas Itapetinga e Itabuna; metas por loja/indicador (tabela metas já existe; falta a tela de lançamento).
+- RO vigente de 2026 (os recebidos são de mar/2025) e carta meta mensal → conferência das faixas de acelerador e canvass.
+- Regra de comissão dos vendedores.
+- Extratos de outros meses e outras lojas; 5 a 10 dias de caixa para validar o leitor.
+- Documentação e credenciais da API (a própria TIM fornece) → completar `functions/operadora-api`.
+- Confirmar o que é o campo `info4` do extrato.
+- Alíquota de impostos (Cadastros > Parâmetros) e despesas fixas (Lançamentos) para o DRE ficar completo.
+- Página "Esqueci a senha" (hoje o empresário gera o link pela função `usuarios`, ação `link`).
