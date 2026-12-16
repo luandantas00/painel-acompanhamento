@@ -72,8 +72,8 @@
   async function usuarios(el, { App }) {
     const [ps, ls] = await Promise.all([DB.listar('perfis'), Dados.lojas()]);
     const nomeLoja = id => ls.find(l => l.id === id)?.nome || (id ? '—' : 'Todas');
-    el.innerHTML = `<section class="cartao"><div class="cabeca" style="margin:0 0 10px"><div><h2>Acessos</h2><p class="sub" style="margin:2px 0 0">Empresário vê tudo; gerente vê a própria loja; vendedor vê só o próprio resultado e a própria comissão.</p></div>
-      <button class="btn pri peq" id="btNovo">+ Novo acesso</button></div>
+    el.innerHTML = `<section class="cartao"><div class="cabeca" style="margin:0 0 10px"><div><h2>Acessos</h2><p class="sub" style="margin:2px 0 0"><b>Empresário</b> vê tudo, inclusive o financeiro. <b>Gerente</b> vê só vendas e metas da própria loja, sem financeiro. <b>Vendedor</b> vê só a própria meta e a própria comissão.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri peq" id="btEmp">+ Empresário</button><button class="btn peq" id="btNovo">+ Gerente ou vendedor</button></div></div>
       <table class="t cartoes"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Loja</th><th>Situação</th><th></th></tr></thead><tbody>
       ${ps.sort((a, b) => (a.nome || '').localeCompare(b.nome || '')).map(p => `<tr data-id="${p.id}"><td>${U.esc(p.nome || '—')}</td><td data-r="E-mail">${U.esc(p.email || '—')}</td><td data-r="Perfil">${U.esc(PAPEIS[p.papel] || p.papel)}</td><td data-r="Loja">${U.esc(nomeLoja(p.loja_id))}</td>
         <td data-r="Situação">${p.ativo === false ? '<span class="etq cinza">Desativado</span>' : '<span class="etq ok">✓ Ativo</span>'}</td>
@@ -82,11 +82,12 @@
       const p = ps.find(x => x.id === b.closest('tr').dataset.id);
       await DB.salvar('perfis', { ...p, ativo: p.ativo === false }); App.toast('Acesso atualizado.'); usuarios(el, { App });
     });
-    el.querySelector('#btNovo').onclick = async () => {
-      const d = await App.modal('Novo acesso', `<div class="form"><label>Nome<input class="ent" id="uN"></label><label>E-mail<input class="ent" type="email" id="uE"></label>
-        <div class="linha"><label>Perfil<select class="ent" id="uP">${Object.entries(PAPEIS).map(([k, r]) => `<option value="${k}" ${k === 'vendedor' ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+    const abrir = async papelIni => {
+      const emp = papelIni === 'admin';
+      const d = await App.modal(emp ? 'Novo empresário (vê tudo)' : 'Novo gerente ou vendedor', `<div class="form"><label>Nome<input class="ent" id="uN"></label><label>E-mail<input class="ent" type="email" id="uE"></label>
+        <div class="linha"><label>Perfil<select class="ent" id="uP">${Object.entries(PAPEIS).map(([k, r]) => `<option value="${k}" ${k === papelIni ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
         <label>Loja<select class="ent" id="uL"><option value="">Todas (empresário)</option>${ls.map(l => `<option value="${l.id}">${U.esc(l.nome)}</option>`).join('')}</select></label></div>
-        <label>Nome como aparece no relatório de vendas<input class="ent" id="uV" placeholder="para ligar o vendedor às vendas dele"></label><div class="erro-msg" id="uErro"></div></div>`,
+        <label ${emp ? 'style="display:none"' : ''}>Nome como aparece no relatório de vendas<input class="ent" id="uV" placeholder="para ligar o vendedor às vendas dele"></label><div class="erro-msg" id="uErro"></div></div>`,
         [{ rot: 'Cancelar', valor: null }, { rot: 'Criar acesso', pri: true, valor: f => {
           const o = { nome: f.querySelector('#uN').value.trim(), email: f.querySelector('#uE').value.trim(), papel: f.querySelector('#uP').value, loja_id: f.querySelector('#uL').value || null, nome_vendas: f.querySelector('#uV').value.trim() || null };
           if (!o.nome || !/@/.test(o.email)) { f.querySelector('#uErro').textContent = 'Informe nome e e-mail.'; return false; }
@@ -100,6 +101,10 @@
         Dados.invalidar('perfis'); usuarios(el, { App });
       } catch (e) { App.toast(e.message || String(e), true); }
     };
+    el.querySelector('#btEmp').onclick = () => abrir('admin');
+    el.querySelector('#btNovo').onclick = () => abrir('vendedor');
+    // perfil empresário: loja "Todas"; gerente/vendedor: obriga escolher loja
+    if (!window._ligaUP) window._ligaUP = document.addEventListener('change', function (e) { if (e.target && e.target.id === 'uP') { const l = document.getElementById('uL'); if (l && e.target.value === 'admin') l.value = ''; } }) || 1;
   }
 
   async function indicadores(el, { App }) {
