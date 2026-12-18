@@ -147,6 +147,15 @@
     }
   };
   // "TIM CONTROLE PLUS 2 0" -> "TIM CONTROLE PLUS"
+  // acelerador de atingimento: multiplicador pela faixa de atingimento da meta total de faturamento (RO 4.8)
+  REGRAS_TIM.multiplicador = at => { if (at == null || at < 0.8) return 0; if (at >= 1.05) return 0.65; if (at >= 1) return 0.60 + Math.floor((at - 1) * 100) * 0.01;
+    const t = { 99: .57, 98: .54, 97: .51, 96: .48, 95: .45, 94: .43, 93: .41, 92: .39, 91: .37, 90: .35, 89: .32, 88: .29, 87: .26, 86: .23, 85: .20, 84: .19, 83: .18, 82: .17, 81: .16, 80: .15 }; return t[Math.floor(at * 100 + 1e-9)] || 0; };
+  REGRAS_TIM.gross_min_acelerador = 0.8; // 80% da meta de gross de cada produto (Pós, Controle, Dados, Fixo)
+  // colunas da carta de metas da TIM → indicador do painel
+  REGRAS_TIM.carta = [
+    { col: 'pos-pago', cod: 'POS', nome: 'Pós-Pago' }, { col: 'controle', cod: 'CONTROLE', nome: 'Controle' }, { col: 'dados', cod: 'DADOS', nome: 'Dados' },
+    { col: 'fixo', cod: 'FIXO', nome: 'Fixo' }, { col: 'pre-pago', cod: 'PRE', nome: 'Pré-Pago' }, { col: 'tim casa internet', cod: 'CASA', nome: 'TIM Casa Internet' },
+    { col: 'live tim', cod: 'FIBRA', nome: 'Live TIM / Fibra' }, { col: 'upgrade', cod: 'UPGRADE', nome: 'Upgrade' }];
   REGRAS_TIM.familia = plano => String(plano || '').toUpperCase().replace(/\s+\d+(\s+\d+)?$/, '').replace(/\s+/g, ' ').trim();
 
   window.U = U;

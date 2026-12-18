@@ -9,7 +9,7 @@
 (function () {
   const PLANOS = ['CONTROLE', 'POS', 'MIGRACAO', 'FIBRA', 'UPGRADE'];
   const TOT = 'PLANOS';
-  const COR_FIXA = { PLANOS: 'var(--accent)', CONTROLE: 'var(--s1)', POS: 'var(--s2)', MIGRACAO: 'var(--s5)', FIBRA: 'var(--s3)', UPGRADE: 'var(--s7)', PRE: 'var(--s4)', CHIP: 'var(--s6)', APARELHO: 'var(--s8)', ACESSORIO: 'var(--faint)' };
+  const COR_FIXA = { FAT: 'var(--s4)', PORTAB: 'var(--s8)', PLANOS: 'var(--accent)', CONTROLE: 'var(--s1)', POS: 'var(--s2)', MIGRACAO: 'var(--s5)', FIBRA: 'var(--s3)', UPGRADE: 'var(--s7)', PRE: 'var(--s4)', CHIP: 'var(--s6)', APARELHO: 'var(--s8)', ACESSORIO: 'var(--faint)' };
   const COR = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
   const DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
@@ -62,6 +62,16 @@
     .ad-m small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; }
     .ad-m .vf-var, .ad-k .vf-var { font-size: inherit; }
     .ad .vf-var { display: inline; }
+    .ad-acel-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    .ad-acel-n span { display: block; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .ad-acel-n > b { display: block; font: 600 26px/1.2 var(--f-titulo); font-variant-numeric: tabular-nums; }
+    .ad-acel-n small { color: var(--muted); font-size: 12px; }
+    .ad-acel-bar { position: relative; height: 12px; border-radius: 6px; background: var(--surface-3); margin: 14px 0 20px; }
+    .ad-acel-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+    .ad-acel-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .5; }
+    .ad-acel-bar em { position: absolute; top: 15px; transform: translateX(-50%); font-style: normal; font-size: 11px; color: var(--muted); font-weight: 700; }
+    .ad-acel-p { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+    .ad-acel-p .rot { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; margin-right: 4px; }
     .ad-sub { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 4px 28px; }
     .ad-sub .ad-row { padding: 10px 16px; border-radius: 12px; box-shadow: none; background: var(--surface-2); }
     .ad-sub .ad-row .tt { font-size: 15px; }
@@ -181,17 +191,27 @@
     const ordemInd = c => { const i = inds.find(x => x.codigo === c); return i ? i.ordem : 99; };
     const cods = [...new Set(base.filter(v => v.dia.startsWith(ano)).map(v => v.indicador))].filter(c => c !== 'OUTROS')
       .sort((a, b) => (PLANOS.includes(b) - PLANOS.includes(a)) || ordemInd(a) - ordemInd(b));
-    const nomeInd = c => c === TOT ? 'Total de planos' : (inds.find(i => i.codigo === c) || {}).nome || ({ CHIP: 'Chip avulso' }[c] || U.titulo(c));
+    const mig = par.controle_com_migracao !== false;
+    const nomeInd = c => c === TOT ? 'Total de planos' : c === 'FAT' ? 'Faturamento' : c === 'PORTAB' ? 'Portabilidade' : c === 'CONTROLE' && mig ? 'Controle + migração' : (inds.find(i => i.codigo === c) || {}).nome || ({ CHIP: 'Chip avulso' }[c] || U.titulo(c));
     const corInd = c => COR_FIXA[c] || COR[(Math.max(1, ordemInd(c)) - 1) % COR.length];
-    const qt = (arr, c) => U.soma(arr.filter(v => c === TOT ? PLANOS.includes(v.indicador) : v.indicador === c), v => v.qtd);
+    // medidas: TOT = planos; FAT = receita contratada (R$) dos planos; PORTAB = portabilidades em Pós/Controle; CONTROLE inclui migração (parâmetro)
+    const codesReal = c => c === TOT ? PLANOS : c === 'CONTROLE' && mig ? ['CONTROLE', 'MIGRACAO'] : [c];
+    const qt = (arr, c) => c === 'FAT' ? U.soma(arr.filter(v => PLANOS.includes(v.indicador) || v.indicador === 'PRE'), v => v.receita_contratada || 0)
+      : c === 'PORTAB' ? U.soma(arr.filter(v => PLANOS.includes(v.indicador) && v.movimento === 'Portabilidade'), v => v.qtd)
+      : U.soma(arr.filter(v => codesReal(c).includes(v.indicador)), v => v.qtd);
+    const dinheiro = c => c === 'FAT';
+    const fmtV = (c, v) => v == null ? '—' : dinheiro(c) ? U.reais(v, 0) : U.int(v);
+    const fmtD = (c, v) => v == null || !isFinite(v) ? '—' : dinheiro(c) ? U.reais(v, 0) : n1(v);
     // até que dia há venda (para comparar "até o mesmo dia")
     const ultimoDia = m => { const ds = base.filter(v => v.dia.startsWith(m)).map(v => v.dia).sort(); return ds.length ? ds[ds.length - 1] : null; };
     const real = (m, c, f, ateDia) => { const xs = base.filter(v => v.dia.startsWith(m) && (!f || f(v)) && (!ateDia || +v.dia.slice(8) <= ateDia)); return xs.length ? qt(xs, c) : null; };
     const metaDe = (m, c, lojaId, vendNome) => {
       const ms = metasT.filter(x => x.competencia === m), codes = c === TOT ? PLANOS : [c];
-      if (vendNome) { const cad = vendsCad.find(v => U.norm(v.nome) === U.norm(vendNome)); if (!cad) return null; const xs = ms.filter(x => x.vendedor_id === cad.id && codes.includes(x.indicador)); return xs.length ? U.soma(xs, x => x.qtd) : null; }
-      const xs = ms.filter(x => !x.vendedor_id && codes.includes(x.indicador) && (lojaId ? x.loja_id === lojaId : lojas.some(l => l.id === x.loja_id)));
-      return xs.length ? U.soma(xs, x => x.qtd) : null;
+      const casa = x => c === 'FAT' ? !String(x.indicador).includes(':') && x.receita != null && x.receita !== '' : c === 'PORTAB' ? String(x.indicador).startsWith('PORTAB:') && x.qtd != null : codes.includes(x.indicador) && x.qtd != null && x.qtd !== '';
+      const val = x => +(c === 'FAT' ? x.receita : x.qtd) || 0;
+      if (vendNome) { const cad = vendsCad.find(v => U.norm(v.nome) === U.norm(vendNome)); if (!cad) return null; const xs = ms.filter(x => x.vendedor_id === cad.id && casa(x)); return xs.length ? U.soma(xs, val) : null; }
+      const xs = ms.filter(x => !x.vendedor_id && casa(x) && (lojaId ? x.loja_id === lojaId : lojas.some(l => l.id === x.loja_id)));
+      return xs.length ? U.soma(xs, val) : null;
     };
     const semana = par.dias_semana || [1, 2, 3, 4, 5, 6];
     const dias = diasDoMes(mes), uteis = dias.filter(d => semana.includes(dow(d)));
@@ -214,7 +234,7 @@
       const hist = [-5, -4, -3, -2, -1].map(i => real(desloca(mes, i), c, f) || 0);
       return { c, r, pj, meta, at, atp, vm, va, ac, vac, nec, ritmo, metaDia, hist };
     };
-    return { F, sess, base, meses, mes, ano, lojas, lojasT, vendsCad, metasT, cods, nomeInd, corInd, qt, real, metaDe, semana, dias, uteis, emCurso, corte, uteisPassados, restantes, proj, ind, travaLoja, travaVend };
+    return { F, sess, base, meses, mes, ano, lojas, lojasT, vendsCad, metasT, cods, nomeInd, corInd, qt, fmtV, fmtD, mig, real, metaDe, semana, dias, uteis, emCurso, corte, uteisPassados, restantes, proj, ind, travaLoja, travaVend };
   }
 
   function vazio(el, App, X) {
@@ -236,11 +256,32 @@
     const X = await contexto(App); if (X.vazio || X.semVinculo) return vazio(el, App, X);
     const { F, mes, lojas, cods, nomeInd, corInd, ind, metaDe, base, emCurso } = X;
     F.baseAD = F.baseAD || 'proj'; F.ordAD = F.ordAD || 'venda'; F.abAD = F.abAD || new Set();
-    const LIN = [...cods.filter(c => X.real(mes, c) || X.real(desloca(mes, -1), c) || metaDe(mes, c, X.travaLoja || null, null)), TOT];
+    const temMeta = c => metaDe(mes, c, X.travaLoja || null, null);
+    const LIN = [...['FAT', 'PORTAB'].filter(c => c === 'FAT' ? X.real(mes, c) || temMeta(c) : temMeta(c)), ...cods.filter(c => !(X.mig && c === 'MIGRACAO') && (X.real(mes, c) || X.real(desloca(mes, -1), c) || temMeta(c))), TOT];
+    // ---- acelerador de atingimento (meta total de faturamento do grupo)
+    const acel = () => {
+      const RG = CATALOGO.REGRAS_TIM, oF = tot('FAT');
+      if (!oF.meta) return '';
+      const mNow = RG.multiplicador(oF.at), mPj = RG.multiplicador(oF.atp);
+      const prods = ['POS', 'CONTROLE', 'DADOS', 'FIXO'].map(c => ({ c, o: tot(c) })).filter(x => x.o.meta);
+      const ref = emCurso ? oF.atp : oF.at, cl = ref >= 1 ? 'ok' : ref >= 0.8 ? 'alerta' : 'ruim';
+      return `<div class="ad-card ad-acel"><h3>Meta de faturamento · acelerador de atingimento<small>${X.travaLoja ? 'sua loja' : parcial('FAT') ? 'só lojas com meta lançada: ' + parcial('FAT').map(l => U.esc(l.nome)).join(', ') : 'grupo econômico (todas as lojas)'} · receita contratada dos planos vendidos</small></h3>
+        <div class="ad-acel-g">
+          <div class="ad-acel-n"><span>Realizado</span><b>${U.reais(oF.r, 0)}</b><small>de ${U.reais(oF.meta, 0)} · <b style="color:${corCl(classe(oF.at))}">${pctTxt(oF.at)}</b></small></div>
+          ${emCurso ? `<div class="ad-acel-n"><span>Se seguir assim</span><b>${U.reais(oF.pj, 0)}</b><small><b style="color:${corCl(classe(oF.atp))}">${pctTxt(oF.atp)}</b> da meta</small></div>` : ''}
+          <div class="ad-acel-n"><span>Multiplicador ${emCurso ? 'projetado' : 'do mês'}</span><b style="color:${corCl(cl)}">${(emCurso ? mPj : mNow) ? (emCurso ? mPj : mNow).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : 'sem acelerador'}</b><small>${emCurso ? `hoje: ${mNow ? mNow.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : 'abaixo de 80%'}` : ''}${emCurso && oF.nec != null ? ` · faltam ${U.reais(Math.max(0, oF.meta - oF.r), 0)} (${U.reais(oF.nec, 0)}/dia)` : ''}</small></div>
+        </div>
+        <div class="ad-acel-bar"><i style="width:${Math.min(100, (ref || 0) / 1.1 * 100)}%;background:${corCl(cl)}"></i><u style="left:${80 / 1.1}%" title="80%: começa o acelerador"></u><u style="left:${100 / 1.1}%" title="100%"></u><em style="left:${80 / 1.1}%">80%</em><em style="left:${100 / 1.1}%">100%</em></div>
+        ${prods.length ? `<div class="ad-acel-p"><span class="rot">Gross mínimo (80% de cada produto)</span>${prods.map(({ c, o }) => { const v = emCurso ? o.atp : o.at; return `<span class="ad-pill ${v >= RG.gross_min_acelerador ? 'ok' : 'ruim'}">${U.esc(nomeInd(c))}: ${U.int(emCurso ? o.pj : o.r)} de ${U.int(o.meta)} · ${pctTxt(v)} ${v >= RG.gross_min_acelerador ? '✓' : '✗ perde o acelerador do produto'}</span>`; }).join('')}</div>` : ''}
+        <p class="ad-nota" style="margin:8px 0 0">Faixas da TIM: 80% paga multiplicador 0,15; 90% → 0,35; 100% → 0,60; 105% ou mais → 0,65. A TIM também soma a recarga do pré em até 3 dias, que o relatório de vendas não traz.</p></div>`;
+    };
     const fLoja = id => v => v.loja_id === id;
     const vendsDe = idLoja => [...new Set(base.filter(v => v.dia.startsWith(mes) && (!idLoja || v.loja_id === idLoja)).map(v => v.vendedor))];
     const ordenar = arr => arr.sort((a, b) => F.ordAD === 'ating' ? (b.at ?? -1) - (a.at ?? -1) : F.ordAD === 'nome' ? a.nome.localeCompare(b.nome) : b.r - a.r);
-    const tot = c => ind(c, null, metaDe(mes, c, X.travaLoja || null, null));
+    // quando só algumas lojas têm meta do indicador, o total compara só essas lojas (senão o % fica distorcido)
+    const lojasMeta = c => X.travaLoja ? [] : lojas.filter(l => metaDe(mes, c, l.id, null) != null);
+    const parcial = c => { const lm = lojasMeta(c); return lm.length && lm.length < lojas.length ? lm : null; };
+    const tot = c => { const lm = parcial(c); return ind(c, lm ? v => lm.some(l => l.id === v.loja_id) : null, metaDe(mes, c, X.travaLoja || null, null)); };
 
     const cartao = c => { const o = tot(c), cl = classe(o.atp);
       return `<div class="ad-k" style="--c:${corInd(c)}"><div class="nm"><i></i>${U.esc(nomeInd(c))}</div><div class="vl">${U.int(o.r)}</div>
@@ -249,14 +290,14 @@
 
     const spark = o => { const mx = Math.max(1, ...o.hist, o.pj); return `<div class="sp" title="5 meses anteriores e o mês atual (claro = projeção)">${o.hist.map(v => `<i style="height:${Math.max(2, v / mx * 100)}%"></i>`).join('')}<i class="at" style="height:${Math.max(2, o.pj / mx * 100)}%"><b style="height:${o.pj ? o.r / o.pj * 100 : 0}%"></b></i></div>`; };
     const metricas = o => `<div class="mts" style="display:contents">
-      <div class="ad-m big"><span>Real</span><b>${U.int(o.r)}</b></div>
-      <div class="ad-m"><span>Projeção</span><b>${emCurso ? U.int(o.pj) : '—'}</b></div>
-      <div class="ad-m"><span>Meta</span><b>${o.meta ? U.int(o.meta) : '—'}</b></div>
+      <div class="ad-m big"><span>Real</span><b>${X.fmtV(o.c, o.r)}</b></div>
+      <div class="ad-m"><span>Projeção</span><b>${emCurso ? X.fmtV(o.c, o.pj) : '—'}</b></div>
+      <div class="ad-m"><span>Meta</span><b>${o.meta ? X.fmtV(o.c, o.meta) : '—'}</b></div>
       <div class="ad-m"><span>% Ating.</span><b style="color:${corCl(classe(o.atp))}">${pctTxt(o.at)}</b></div>
       <div class="ad-m"><span>Var. mês</span><b>${varTxt(o.vm)}</b></div>
       <div class="ad-m x2"><span>Var. ano</span><b>${varTxt(o.va)}</b></div>
-      <div class="ad-m x2"><span>Acum. ano</span><b>${o.ac == null ? '—' : U.int(o.ac)}</b><small>${o.vac == null ? 'sem ' + (+X.ano - 1) : varTxt(o.vac) + ' vs ' + (+X.ano - 1)}</small></div>
-      <div class="ad-m"><span>Nec/dia</span><b>${o.nec == null ? '—' : n1(o.nec)}</b></div></div>`;
+      <div class="ad-m x2"><span>Acum. ano</span><b>${o.ac == null ? '—' : X.fmtV(o.c, o.ac)}</b><small>${o.vac == null ? 'sem ' + (+X.ano - 1) : varTxt(o.vac) + ' vs ' + (+X.ano - 1)}</small></div>
+      <div class="ad-m"><span>Nec/dia</span><b>${o.nec == null ? '—' : X.fmtD(o.c, o.nec)}</b></div></div>`;
     const linha = (key, cor, titulo, sub, o, abre, filhos) => `<div class="ad-row ${F.abAD.has(key) ? 'aberto' : ''}" data-k="${U.esc(key)}" style="--c:${cor};${abre ? '' : 'cursor:default'}">
         <span class="car">${abre ? '▶' : ''}</span><span class="fx"></span><div class="tt">${titulo}${sub ? `<small>${sub}</small>` : ''}</div>${spark(o)}${metricas(o)}</div>
       ${abre && F.abAD.has(key) ? `<div class="ad-sub">${filhos()}</div>` : ''}`;
@@ -286,9 +327,10 @@
           <option value="nome" ${F.ordAD === 'nome' ? 'selected' : ''}>Nome</option></select></label>
         ${App.pode('admin') ? '<a class="btn peq" href="#cadastros/metas" style="margin-left:auto">Lançar metas</a>' : ''}
       </div>
+      ${acel()}
       <div class="ad-cab"><h2>Abertura por indicador<small>${multi ? 'clique no indicador para abrir por loja e na loja para ver os vendedores' : 'clique no indicador para ver os vendedores'}</small></h2>
         <button class="btn peq" id="btTodos">${LIN.every(c => F.abAD.has(c)) ? 'Fechar todos' : 'Abrir todos'}</button></div>
-      <div class="ad-ab" id="ab">${LIN.map(c => linha(c, corInd(c), U.esc(nomeInd(c)), multi ? 'ranking por loja' : 'ranking dos vendedores', tot(c), true, () => lojaRows(c))).join('')}</div>
+      <div class="ad-ab" id="ab">${LIN.map(c => linha(c, corInd(c), U.esc(nomeInd(c)), (c === 'FAT' ? 'receita contratada · ' : '') + (parcial(c) ? 'total só de ' + parcial(c).map(l => U.esc(l.nome)).join(', ') + ' (lojas com meta)' : multi ? 'ranking por loja' : 'ranking dos vendedores'), tot(c), true, () => lojaRows(c))).join('')}</div>
       <p class="ad-nota" style="margin:0">Projeção = ritmo por dia útil × dias úteis do mês. % Ating. = real ÷ meta (a cor segue a projeção: verde fecha a meta, amarelo chega a 85%, vermelho abaixo). Nec/dia = quanto falta ÷ dias úteis restantes. Var. mês e ano: ${F.baseAD === 'dia' ? 'real até o mesmo dia do mês anterior e do ano anterior' : 'projeção contra o mês anterior fechado e o mesmo mês do ano anterior'}. Planos = Controle, Pós, Migração, Fibra e Upgrade.</p>
 
       <div class="ad-card"><h3>Histórico de vendas ${X.ano}<small id="hSub"></small></h3>
@@ -478,7 +520,7 @@
   async function metas(el, { App }) {
     css(); VF.css();
     const X = await contexto(App); if (X.vazio || X.semVinculo) return vazio(el, App, X);
-    const { F, mes, lojas, cods, nomeInd, corInd, ind, metaDe, base, emCurso, restantes, uteis, uteisPassados } = X;
+    const { F, mes, lojas, cods, nomeInd, corInd, ind, metaDe, base, emCurso, restantes, uteis, uteisPassados, fmtV, fmtD } = X;
     F.modoMV = F.modoMV || 'proj';
     if (F.lojaMV && !lojas.some(l => l.id === F.lojaMV)) F.lojaMV = '';
     const lojaSel = X.travaLoja || F.lojaMV || '';
@@ -490,35 +532,36 @@
     const modo = emCurso ? F.modoMV : 'real';
     const pc = o => o.meta ? (modo === 'proj' ? o.atp : o.at) : null;
     const T = ind(TOT, f, metaR(TOT));
-    const lista = cods.filter(c => !['ACESSORIO'].includes(c)).map(c => ind(c, f, metaR(c)));
-    const comMeta = lista.filter(o => o.meta), mostrar = comMeta.length ? comMeta : lista.filter(o => o.r);
+    const lista = ['FAT', 'PORTAB', ...cods.filter(c => !['ACESSORIO'].includes(c) && !(X.mig && c === 'MIGRACAO'))].map(c => ind(c, f, metaR(c)));
+    const comMeta = lista.filter(o => o.meta), mostrar = comMeta.length ? comMeta : lista.filter(o => o.r && o.c !== 'PORTAB');
     const tituloNome = vendSel ? vendSel : lojaSel ? (lojas.find(l => l.id === lojaSel) || {}).nome : 'Todas as lojas';
     const pT = pc(T), clT = classe(pT);
     const status = T.meta == null ? ['neutro', 'Sem meta lançada'] : !emCurso ? (T.at >= 1 ? ['ok', '✓ Meta batida'] : ['ruim', 'Mês fechado abaixo da meta']) : pT >= 1 ? ['ok', '✓ No caminho da meta'] : pT >= 0.85 ? ['alerta', 'Atenção: perto da meta'] : ['ruim', '! Precisa acelerar'];
     // onde está a maior chance: indicador com meta mais longe de fechar
-    const atras = comMeta.filter(o => (emCurso ? o.atp : o.at) < 1).sort((a, b) => (emCurso ? a.atp - b.atp : a.at - b.at));
+    const atras = comMeta.filter(o => o.c !== 'FAT' && (emCurso ? o.atp : o.at) < 1).sort((a, b) => (emCurso ? a.atp - b.atp : a.at - b.at));
     let dica;
     if (!comMeta.length) dica = ['', `Ainda não há meta lançada ${vendSel ? 'para este vendedor' : 'para este recorte'} em ${U.compLonga(mes)}. ${App.pode('admin') ? 'Lance em Cadastros › Metas.' : 'Peça ao gestor para lançar.'}`];
     else if (!atras.length) dica = ['ok', emCurso ? `Todos os indicadores no ritmo da meta. Mantendo o ritmo, ${vendSel ? 'você fecha' : 'o grupo fecha'} ${U.int(T.pj)} planos.` : 'Todas as metas do mês foram batidas. 👏'];
     else { const o = atras[0], falta = o.meta - o.r;
-      dica = ['', emCurso ? `<b>${U.esc(nomeInd(o.c))}</b> é onde está a maior chance: faltam <b>${U.int(falta)}</b>, o equivalente a <b>${n1(falta / Math.max(1, restantes))}/dia</b> contra <b>${n1(o.ritmo)}/dia</b> de hoje — <b>${n1(Math.max(0, falta / Math.max(1, restantes) - o.ritmo))} a mais por dia</b>.`
-        : `<b>${U.esc(nomeInd(o.c))}</b> ficou mais longe da meta: ${U.int(o.r)} de ${U.int(o.meta)} (${pctTxt(o.at)}). É o ponto para atacar no próximo mês.`]; }
+      dica = ['', emCurso ? `<b>${U.esc(nomeInd(o.c))}</b> é onde está a maior chance: faltam <b>${fmtV(o.c, falta)}</b>, o equivalente a <b>${fmtD(o.c, falta / Math.max(1, restantes))}/dia</b> contra <b>${fmtD(o.c, o.ritmo)}/dia</b> de hoje — <b>${fmtD(o.c, Math.max(0, falta / Math.max(1, restantes) - o.ritmo))} a mais por dia</b>.`
+        : `<b>${U.esc(nomeInd(o.c))}</b> ficou mais longe da meta: ${fmtV(o.c, o.r)} de ${fmtV(o.c, o.meta)} (${pctTxt(o.at)}). É o ponto para atacar no próximo mês.`]; }
 
+    const fc = (c, v) => c === 'FAT' && v != null ? U.reaisCurto(v) : fmtV(c, v);
     const card = o => {
       const p = pc(o), cl = classe(p), ritmoDelta = o.metaDia != null ? o.ritmo - o.metaDia : null, falta = o.meta ? o.meta - o.r : null;
       let msg = ['', 'Sem meta lançada para este indicador.'];
       if (o.meta) {
-        if (o.r >= o.meta) msg = ['ok', `Meta batida: ${U.int(o.r)} de ${U.int(o.meta)}. Cada venda a mais agora é acelerador.`];
-        else if (!emCurso) msg = ['ruim', `Fechou ${U.int(o.r)} de ${U.int(o.meta)}: faltaram ${U.int(falta)}.`];
-        else if (o.atp >= 1) msg = ['ok', `✓ No ritmo certo. Mantendo ${n1(o.ritmo)}/dia você fecha em ${U.int(o.pj)}.`];
-        else msg = [o.atp >= 0.85 ? '' : 'ruim', `Faltam <b>${U.int(falta)}</b> em ${restantes} dias. Subir de ${n1(o.ritmo)}/dia para <b>${n1(falta / Math.max(1, restantes))}/dia</b> — ${n1(Math.max(0, falta / Math.max(1, restantes) - o.ritmo))} a mais por dia.`];
+        if (o.r >= o.meta) msg = ['ok', `Meta batida: ${fmtV(o.c, o.r)} de ${fmtV(o.c, o.meta)}. Cada venda a mais agora é acelerador.`];
+        else if (!emCurso) msg = ['ruim', `Fechou ${fmtV(o.c, o.r)} de ${fmtV(o.c, o.meta)}: faltaram ${fmtV(o.c, falta)}.`];
+        else if (o.atp >= 1) msg = ['ok', `✓ No ritmo certo. Mantendo ${fmtD(o.c, o.ritmo)}/dia você fecha em ${fmtV(o.c, o.pj)}.`];
+        else msg = [o.atp >= 0.85 ? '' : 'ruim', `Faltam <b>${fmtV(o.c, falta)}</b> em ${restantes} dias. Subir de ${fmtD(o.c, o.ritmo)}/dia para <b>${fmtD(o.c, falta / Math.max(1, restantes))}/dia</b> — ${fmtD(o.c, Math.max(0, falta / Math.max(1, restantes) - o.ritmo))} a mais por dia.`];
       }
       const marca = emCurso && o.meta ? Math.min(100, uteisPassados / uteis.length * 100) : null;
       return `<div class="mv-c" style="--c:${corInd(o.c)}">
         <div class="tp"><span><i></i>${U.esc(nomeInd(o.c))}</span><b style="color:${corCl(cl)}">${pctTxt(p)}</b></div>
         <div class="mv-bar" title="${marca != null ? 'traço = onde deveria estar hoje' : ''}"><i style="width:${Math.min(100, (o.meta ? o.r / o.meta : 0) * 100)}%;background:${corCl(cl)}"></i>${marca != null ? `<u style="left:${marca}%"></u>` : ''}</div>
-        <div class="mv-g t3"><div><span>Real</span><b>${U.int(o.r)}</b></div><div><span>Projeção</span><b>${emCurso ? U.int(o.pj) : '—'}</b></div><div><span>Meta</span><b>${o.meta ? U.int(o.meta) : '—'}</b></div></div>
-        <div class="mv-g t2"><div><span>Meta por dia</span><b>${n1(o.metaDia)}</b></div><div><span>${vendSel ? 'Seu ritmo' : 'Ritmo'}</span><b>${n1(o.ritmo)}</b>${ritmoDelta != null ? `<br><em class="${ritmoDelta >= 0 ? 'ok' : 'ruim'}">${ritmoDelta >= 0 ? '+' : ''}${n1(ritmoDelta)}/dia</em>` : ''}</div></div>
+        <div class="mv-g t3"><div><span>Real</span><b>${fc(o.c, o.r)}</b></div><div><span>Projeção</span><b>${emCurso ? fc(o.c, o.pj) : '—'}</b></div><div><span>Meta</span><b>${o.meta ? fc(o.c, o.meta) : '—'}</b></div></div>
+        <div class="mv-g t2"><div><span>Meta por dia</span><b>${fmtD(o.c, o.metaDia)}</b></div><div><span>${vendSel ? 'Seu ritmo' : 'Ritmo'}</span><b>${fmtD(o.c, o.ritmo)}</b>${ritmoDelta != null ? `<br><em class="${ritmoDelta >= 0 ? 'ok' : 'ruim'}">${ritmoDelta >= 0 ? '+' : ''}${fmtD(o.c, ritmoDelta)}/dia</em>` : ''}</div></div>
         <div class="mv-msg ${msg[0]}">${msg[1]}</div></div>`;
     };
 

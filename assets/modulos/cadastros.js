@@ -148,57 +148,129 @@
 
   /* Metas do mês: por loja e por vendedor, para cada indicador */
   async function metas(el, { App }) {
-    const [ls, vs, inds, vds] = await Promise.all([Dados.lojas(), Dados.vendedores(), Dados.indicadores(), Dados.vendas()]);
-    const COD = ['CONTROLE', 'POS', 'MIGRACAO', 'FIBRA', 'UPGRADE', 'PRE', 'CHIP', 'APARELHO', 'ACESSORIO'];
-    const usados = new Set(vds.map(v => v.indicador));
-    const cods = inds.filter(i => COD.includes(i.codigo) && i.ativo !== false && (usados.has(i.codigo) || ['CONTROLE', 'POS', 'MIGRACAO'].includes(i.codigo))).map(i => i.codigo);
-    const nome = c => (inds.find(i => i.codigo === c) || {}).nome || c;
+    const [ls, vs, vds] = await Promise.all([Dados.lojas(), Dados.vendedores(), Dados.vendas()]);
+    const R = CATALOGO.REGRAS_TIM;
+    const LIN = [['qtd', 'Gross (volume)', ''], ['receita', 'Receita contratada (R$)', ''], ['PORTAB', 'Portabilidade', 'PORTAB:'], ['RECARGA', 'Pré com recarga em 30 dias', 'RECARGA:']];
+    const INTERNAS = [['MIGRACAO', 'Migração pré → controle'], ['CHIP', 'Chip'], ['APARELHO', 'Aparelho'], ['ACESSORIO', 'Acessório']];
     const F = App.filtros;
     if (!F.mesMeta) { const ult = vds.map(v => v.dia.slice(0, 7)).sort().pop(); F.mesMeta = U.hoje().slice(0, 7) > (ult || '') ? U.hoje().slice(0, 7) : ult; }
-    const mes = F.mesMeta;
+    if (!ls.length) { el.innerHTML = '<section class="cartao"><h2>Metas</h2><p class="sub">Cadastre as lojas primeiro.</p></section>'; return; }
+    if (!ls.some(l => l.id === F.lojaMeta)) F.lojaMeta = ls[0].id;
+    const mes = F.mesMeta, loja = ls.find(l => l.id === F.lojaMeta);
     const todas = await DB.listar('metas');
-    const doMes = todas.filter(m => m.competencia === mes);
-    const val = (lojaId, vendId, c, lista) => { const x = (lista || doMes).find(m => m.loja_id === lojaId && (m.vendedor_id || null) === (vendId || null) && m.indicador === c); return x ? x.qtd : ''; };
-    const ativos = vs.filter(v => v.ativo !== false && v.loja_id);
-    const inp = (lojaId, vendId, c, v) => `<input class="ent" inputmode="numeric" style="width:64px;text-align:right" data-l="${lojaId}" data-v="${vendId || ''}" data-c="${c}" value="${v === '' || v == null ? '' : v}">`;
-    const cab = `<tr><th></th>${cods.map(c => `<th class="n">${U.esc(nome(c))}</th>`).join('')}</tr>`;
-    el.innerHTML = `<section class="cartao"><div class="cabeca" style="margin:0 0 10px"><div><h2>Metas</h2><p class="sub" style="margin:2px 0 0">Quantidade por indicador no mês. A meta da loja vale para a loja inteira; a de cada vendedor aparece no acompanhamento dele.</p></div>
+    const doMes = todas.filter(m => m.competencia === mes && m.loja_id === loja.id);
+    if (window.VF && VF.css) VF.css();
+    const usados = new Set(doMes.map(m => String(m.indicador).split(':').pop()));
+    const PROD = F.mtTodos ? R.carta : R.carta.filter(p => ['POS', 'CONTROLE', 'PRE', 'UPGRADE'].includes(p.cod) || usados.has(p.cod));
+    const pega = (vendId, cod, k, lista) => { const x = (lista || doMes).find(m => (m.vendedor_id || null) === (vendId || null) && m.indicador === cod); return x && x[k] != null && x[k] !== '' ? x[k] : ''; };
+    const equipe = vs.filter(v => v.ativo !== false && v.loja_id === loja.id).sort((a, b) => /gerente/i.test(a.cargo || '') - /gerente/i.test(b.cargo || '') || a.nome.localeCompare(b.nome));
+    const inp = (vendId, cod, k, v) => `<input class="ent mt" inputmode="decimal" data-v="${vendId || ''}" data-c="${cod}" data-k="${k}" value="${v === '' ? '' : String(v).replace('.', ',')}" placeholder="—">`;
+    const tabela = vendId => `<div style="overflow-x:auto"><table class="t mt-t"><thead><tr><th>Meta</th>${PROD.map(p => `<th class="n">${p.nome}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
+      ${LIN.map(([k, nome, pre]) => `<tr><td>${nome}</td>${PROD.map(p => `<td class="n">${inp(vendId, pre + p.cod, k === 'receita' ? 'receita' : 'qtd', pega(vendId, pre + p.cod, k === 'receita' ? 'receita' : 'qtd'))}</td>`).join('')}<td class="n tot" data-tot="${k}"></td></tr>`).join('')}
+      </tbody></table></div>
+      <details class="mt-int"><summary>Metas internas (opcional): ${INTERNAS.map(x => x[1]).join(', ')}</summary><div class="mt-int-g">${INTERNAS.map(([c, n]) => `<label>${n}${inp(vendId, c, 'qtd', pega(vendId, c, 'qtd'))}</label>`).join('')}</div></details>`;
+    el.innerHTML = `<section class="cartao"><div class="cabeca" style="margin:0 0 10px"><div><h2>Metas</h2><p class="sub" style="margin:2px 0 0">No formato da carta de metas da TIM: gross, receita contratada, portabilidade e pré com recarga por produto, para a loja e para cada vendedor.</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="campo">Mês <input class="ent" type="month" id="mMes" value="${mes}"></label>
-        <button class="btn peq" id="mCopiar">Copiar do mês anterior</button><button class="btn peq" id="mDividir">Dividir a meta da loja entre os vendedores</button><button class="btn pri peq" id="mSalvar">Salvar metas</button></div></div>
-      <h3 style="font-size:14px;margin:6px 0">Lojas</h3>
-      <div style="overflow-x:auto"><table class="t" id="tLojas"><thead>${cab}</thead><tbody>${ls.map(l => `<tr><td><b>${U.esc(l.nome)}</b></td>${cods.map(c => `<td class="n">${inp(l.id, null, c, val(l.id, null, c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <h3 style="font-size:14px;margin:16px 0 6px">Vendedores</h3>
-      ${ativos.length ? `<div style="overflow-x:auto"><table class="t" id="tVend"><thead>${cab}</thead><tbody>${ls.map(l => { const vl = ativos.filter(v => v.loja_id === l.id); return vl.length ? `<tr class="grupo"><td colspan="${cods.length + 1}">${U.esc(l.nome)}</td></tr>` + vl.map(v => `<tr><td>${U.esc(v.nome)}<br><small style="color:var(--muted)">${U.esc(v.cargo || '')}</small></td>${cods.map(c => `<td class="n">${inp(l.id, v.id, c, val(l.id, v.id, c))}</td>`).join('')}</tr>`).join('') : ''; }).join('')}</tbody></table></div>` : '<p class="sub">Cadastre a equipe (Cadastros › Equipe) para lançar metas por vendedor.</p>'}
+        <button class="btn peq" id="mTodos">${F.mtTodos ? 'Só produtos com meta' : 'Mostrar todos os produtos'}</button><button class="btn pri peq" id="mImp">Importar carta de metas (Excel)</button><input type="file" id="mArq" accept=".xlsx,.xls" hidden></div></div>
+      <div class="vf-seg" id="mLojas" style="margin-bottom:12px">${ls.map(l => `<button data-l="${l.id}" class="${l.id === loja.id ? 'ativo' : ''}">${U.esc(l.nome)}</button>`).join('')}</div>
+      <div class="mt-bloco"><div class="mt-cab"><h3>Meta da loja · ${U.esc(loja.nome)}</h3><small>${U.esc(loja.codigo_operadora || '')} · ${U.compLonga(mes)}</small><span class="mt-fat" data-fat=""></span></div>${tabela(null)}</div>
+      ${equipe.length ? equipe.map(v => `<div class="mt-bloco"><div class="mt-cab"><h3>${U.esc(v.nome)}</h3><small>${U.esc(v.cargo || '')}</small><span class="mt-fat" data-fat="${v.id}"></span></div>${tabela(v.id)}</div>`).join('') : '<p class="sub">Cadastre a equipe desta loja (Cadastros › Equipe) para lançar a meta de cada vendedor.</p>'}
+      <div class="mt-soma" id="mSoma"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn peq" id="mCopiar">Copiar do mês anterior</button><button class="btn peq" id="mDividir">Dividir a meta da loja entre os vendedores</button><button class="btn pri" id="mSalvar">Salvar metas de ${U.esc(loja.nome)}</button></div>
+      <p class="sub" style="margin:10px 0 0">Meta total de faturamento = soma da receita contratada. É ela que define o multiplicador do acelerador de atingimento (a partir de 80%); o acelerador de cada produto ainda exige 80% do gross de Pós, Controle, Dados e Fixo.</p>
     </section>`;
-    el.querySelector('#mMes').onchange = e => { F.mesMeta = e.target.value; metas(el, { App }); };
+    if (!document.getElementById('css-mt')) { const st = document.createElement('style'); st.id = 'css-mt'; st.textContent = `
+      .mt-bloco { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+      .mt-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 6px; }
+      .mt-cab h3 { margin: 0; font-size: 15px; } .mt-cab small { color: var(--muted); }
+      .mt-fat { margin-left: auto; font-size: 13px; font-weight: 700; }
+      .mt-t td:first-child { white-space: nowrap; font-weight: 650; } .mt-t th { white-space: nowrap; }
+      .mt-t input.mt { width: 70px; text-align: right; padding: 6px 8px; }
+      .mt-t th { font-size: 10.5px; }
+      .mt-t td.tot { font-weight: 800; white-space: nowrap; }
+      .mt-int summary { cursor: pointer; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+      .mt-int-g { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; } .mt-int-g label { display: flex; flex-direction: column; font-size: 12px; gap: 4px; color: var(--muted); }
+      .mt-int-g input.mt { width: 90px; }
+      .mt-soma { font-size: 13px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+      .mt-soma.ruim { background: color-mix(in srgb, var(--alerta) 14%, var(--surface)); }`; document.head.appendChild(st); }
+    const num = v => v === '' ? 0 : U.num(v);
+    const totais = () => {
+      const vals = vid => [...el.querySelectorAll(`input.mt[data-v="${vid}"]`)];
+      const fat = vid => U.soma(vals(vid).filter(i => i.dataset.k === 'receita'), i => num(i.value));
+      el.querySelectorAll('.mt-bloco').forEach(b => {
+        const vid = b.querySelector('.mt-fat').dataset.fat;
+        b.querySelectorAll('td.tot').forEach(td => { const k = td.dataset.tot, pre = k === 'PORTAB' ? 'PORTAB:' : k === 'RECARGA' ? 'RECARGA:' : '';
+          const xs = vals(vid).filter(i => k === 'receita' ? i.dataset.k === 'receita' : i.dataset.k === 'qtd' && PROD.some(p => i.dataset.c === pre + p.cod));
+          const t = U.soma(xs, i => num(i.value)); td.textContent = t ? (k === 'receita' ? U.reais(t) : U.int(t)) : '—'; });
+        const f = fat(vid); b.querySelector('.mt-fat').innerHTML = f ? `Meta de faturamento: <b>${U.reais(f)}</b>` : '';
+      });
+      if (equipe.length) {
+        const lojaF = fat(''), somaF = U.soma(equipe, v => fat(v.id));
+        const lojaG = U.soma([...el.querySelectorAll('input.mt[data-v=""][data-k="qtd"]')].filter(i => PROD.some(p => i.dataset.c === p.cod)), i => num(i.value));
+        const somaG = U.soma(equipe, v => U.soma(vals(v.id).filter(i => i.dataset.k === 'qtd' && PROD.some(p => i.dataset.c === p.cod)), i => num(i.value)));
+        const ok = Math.abs(lojaF - somaF) < 1 && lojaG === somaG, box = el.querySelector('#mSoma');
+        box.className = 'mt-soma' + (ok || !lojaF ? '' : ' ruim');
+        box.innerHTML = `Soma dos vendedores: gross <b>${U.int(somaG)}</b> de ${U.int(lojaG)} da loja · faturamento <b>${U.reais(somaF)}</b> de ${U.reais(lojaF)}${ok || !lojaF ? '' : ' · <b>não bate com a meta da loja</b>'}`;
+      }
+    };
+    if (el._mtIn) el.removeEventListener('input', el._mtIn);
+    el._mtIn = e => { if (e.target.classList && e.target.classList.contains('mt')) totais(); }; el.addEventListener('input', el._mtIn);
+    totais();
+    const re = () => metas(el, { App });
+    el.querySelector('#mMes').onchange = e => { F.mesMeta = e.target.value; re(); };
+    el.querySelector('#mTodos').onclick = () => { F.mtTodos = !F.mtTodos; re(); };
+    el.querySelectorAll('#mLojas button').forEach(b => b.onclick = () => { F.lojaMeta = b.dataset.l; re(); });
     el.querySelector('#mCopiar').onclick = () => {
       const [a, m] = mes.split('-').map(Number), d = new Date(a, m - 2, 1), ant = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-      const lista = todas.filter(x => x.competencia === ant);
-      if (!lista.length) return App.toast('O mês anterior não tem metas.', true);
-      el.querySelectorAll('input[data-c]').forEach(i => { const v = val(i.dataset.l, i.dataset.v || null, i.dataset.c, lista); if (v !== '') i.value = v; });
-      App.toast('Metas copiadas. Confira e clique em Salvar.');
+      const lista = todas.filter(x => x.competencia === ant && x.loja_id === loja.id);
+      if (!lista.length) return App.toast('O mês anterior não tem metas para esta loja.', true);
+      el.querySelectorAll('input.mt').forEach(i => { const v = pega(i.dataset.v || null, i.dataset.c, i.dataset.k, lista); if (v !== '') i.value = String(v).replace('.', ','); });
+      totais(); App.toast('Metas copiadas. Confira e clique em Salvar.');
     };
     el.querySelector('#mDividir').onclick = () => {
-      for (const l of ls) {
-        const vl = ativos.filter(v => v.loja_id === l.id && !/gerente/i.test(v.cargo || ''));
-        if (!vl.length) continue;
-        for (const c of cods) {
-          const tot = U.num(el.querySelector(`#tLojas input[data-l="${l.id}"][data-c="${c}"]`).value);
-          if (!tot) continue;
-          vl.forEach(v => { const i = el.querySelector(`#tVend input[data-l="${l.id}"][data-v="${v.id}"][data-c="${c}"]`); if (i) i.value = Math.ceil(tot / vl.length); });
-        }
-      }
-      App.toast('Meta dividida igualmente entre os vendedores (gerentes fora). Ajuste e salve.');
+      const vl = equipe.filter(v => !/gerente/i.test(v.cargo || '')); if (!vl.length) return App.toast('Nenhum vendedor (fora gerentes) nesta loja.', true);
+      el.querySelectorAll('input.mt[data-v=""]').forEach(i => { const t = num(i.value); if (!t) return;
+        vl.forEach(v => { const x = el.querySelector(`input.mt[data-v="${v.id}"][data-c="${i.dataset.c}"][data-k="${i.dataset.k}"]`); if (x) x.value = String(i.dataset.k === 'receita' ? Math.round(t / vl.length * 100) / 100 : Math.ceil(t / vl.length)).replace('.', ','); }); });
+      totais(); App.toast('Meta dividida igualmente entre os vendedores (gerentes fora). Ajuste e salve.');
     };
+    const salvarLinhas = async (competencia, lojaId, linhas) => { await DB.apagar('metas', { competencia, loja_id: lojaId }); if (linhas.length) await DB.inserir('metas', linhas); };
     el.querySelector('#mSalvar').onclick = async e => {
       e.target.disabled = true;
       try {
-        const linhas = [...el.querySelectorAll('input[data-c]')].filter(i => i.value.trim() !== '').map(i => ({ competencia: mes, loja_id: i.dataset.l, vendedor_id: i.dataset.v || null, indicador: i.dataset.c, qtd: U.num(i.value) }));
-        await DB.apagar('metas', { competencia: mes });
-        await DB.inserir('metas', linhas);
-        App.toast(`Metas de ${U.compLonga(mes)} salvas (${linhas.length}).`);
+        const m = new Map();
+        el.querySelectorAll('input.mt').forEach(i => { if (i.value.trim() === '') return; const k = (i.dataset.v || '') + '|' + i.dataset.c;
+          if (!m.has(k)) m.set(k, { competencia: mes, loja_id: loja.id, vendedor_id: i.dataset.v || null, indicador: i.dataset.c, qtd: null, receita: null });
+          m.get(k)[i.dataset.k] = U.num(i.value); });
+        await salvarLinhas(mes, loja.id, [...m.values()]);
+        App.toast(`Metas de ${loja.nome} em ${U.compLonga(mes)} salvas.`);
       } catch (err) { App.toast(err.message || String(err), true); }
       e.target.disabled = false;
+    };
+    // importar carta da TIM
+    el.querySelector('#mImp').onclick = () => el.querySelector('#mArq').click();
+    el.querySelector('#mArq').onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      try {
+        const X = await carregarXLSX(), wb = X.read(await f.arrayBuffer(), { type: 'array' });
+        const carta = lerCartaMetasTIM(X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }), f.name);
+        const lj = ls.find(l => carta.bscs && l.codigo_operadora && U.norm(l.codigo_operadora) === U.norm(carta.bscs)) || ls.find(l => U.norm(f.name).includes(U.norm(l.nome))) || loja;
+        const eq = vs.filter(v => v.ativo !== false && v.loja_id === lj.id);
+        const casa = t => { const a = U.norm(t).split(/\s+/)[0]; return eq.find(v => U.norm(v.nome).split(/\s+/)[0] === a) || eq.find(v => U.norm(v.nome).startsWith(a.slice(0, 3))) || eq.find(v => U.norm(v.nome).includes(a)); };
+        const vb = carta.blocos.filter(b => !b.loja);
+        const fat = b => U.soma(b.metas, m => m.receita || 0);
+        const html = `<p>Carta de <b>${U.compLonga(carta.competencia || mes)}</b>${carta.bscs ? ` · BSCS ${U.esc(carta.bscs)}` : ''}</p>
+          <label class="campo">Loja <select class="ent" id="cLoja">${ls.map(l => `<option value="${l.id}" ${l.id === lj.id ? 'selected' : ''}>${U.esc(l.nome)}</option>`).join('')}</select></label>
+          <p style="margin:10px 0 4px">Meta da loja: faturamento <b>${U.reais(fat(carta.blocos.find(b => b.loja) || { metas: [] }))}</b></p>
+          ${vb.length ? '<p style="margin:10px 0 4px">Vendedores da carta → equipe:</p>' + vb.map((b, i) => `<label class="campo" style="margin-bottom:6px">${U.esc(b.titulo)} · ${U.reais(fat(b))}<select class="ent" data-b="${i}"><option value="">(não importar)</option>${vs.filter(v => v.ativo !== false).map(v => `<option value="${v.id}" ${casa(b.titulo) && casa(b.titulo).id === v.id ? 'selected' : ''}>${U.esc(v.nome)}</option>`).join('')}</select></label>`).join('') : ''}
+          <p class="sub" style="margin-top:10px">As metas desta loja neste mês serão substituídas pelas da carta.</p>`;
+        const ok = await App.modal('Importar carta de metas', html, [{ rot: 'Cancelar', valor: null }, { rot: 'Importar', pri: true, valor: md => ({ loja: md.querySelector('#cLoja').value, map: [...md.querySelectorAll('select[data-b]')].map(s => s.value) }) }]);
+        if (!ok) return;
+        const comp = carta.competencia || mes, linhas = [];
+        carta.blocos.forEach(b => { let vid = null; if (!b.loja) { vid = ok.map[vb.indexOf(b)]; if (!vid) return; }
+          b.metas.forEach(m => linhas.push({ competencia: comp, loja_id: ok.loja, vendedor_id: vid, indicador: m.indicador, qtd: m.qtd, receita: m.receita })); });
+        await salvarLinhas(comp, ok.loja, linhas);
+        F.mesMeta = comp; F.lojaMeta = ok.loja; App.toast(`Carta importada: ${linhas.length} metas em ${U.compLonga(comp)}.`); re();
+      } catch (err) { App.toast(err.message || String(err), true); }
     };
   }
 
@@ -209,10 +281,11 @@
         <label>Alíquota de impostos sobre a receita (%)<input class="ent" id="pA" inputmode="decimal" value="${String(p.aliquota || 0).replace('.', ',')}"><small style="font-weight:500">Ex.: alíquota efetiva do Simples Nacional. Com 0, o DRE usa só os impostos lançados.</small></label>
         <label>Prazo de pagamento da comissão (dias após a data do extrato)<input class="ent" id="pP" inputmode="numeric" value="${p.prazo_tim_dias || 0}"><small style="font-weight:500">Usado para sugerir a data da previsão no fluxo de caixa.</small></label>
         <label style="flex-direction:row;display:flex;gap:8px;align-items:center"><input type="checkbox" id="pSab" ${(p.dias_semana || [1, 2, 3, 4, 5, 6]).includes(6) ? 'checked' : ''}> Sábado conta como dia útil (ritmo e projeção de vendas)</label>
+        <label style="flex-direction:row;display:flex;gap:8px;align-items:center"><input type="checkbox" id="pMig" ${p.controle_com_migracao !== false ? 'checked' : ''}> Migração pré → controle conta na meta de Controle (como na carta de metas da TIM)</label>
         <div><button class="btn pri" id="pS">Salvar parâmetros</button></div></div></section>
       ${DB.modo === 'demo' ? `<section class="cartao"><h2>Modo demonstração</h2><p class="sub">Apaga tudo o que foi importado e cadastrado neste navegador.</p><button class="btn perigo" id="pZ">Apagar dados de demonstração</button></section>` : ''}`;
     el.querySelector('#pS').onclick = async () => {
-      await DB.gravarConfig('parametros', { ...p, aliquota: U.num(el.querySelector('#pA').value), prazo_tim_dias: parseInt(el.querySelector('#pP').value, 10) || 0, dias_semana: el.querySelector('#pSab').checked ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5] });
+      await DB.gravarConfig('parametros', { ...p, aliquota: U.num(el.querySelector('#pA').value), prazo_tim_dias: parseInt(el.querySelector('#pP').value, 10) || 0, dias_semana: el.querySelector('#pSab').checked ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5], controle_com_migracao: el.querySelector('#pMig').checked });
       Dados.invalidar('parametros'); App.toast('Parâmetros salvos.');
     };
     const z = el.querySelector('#pZ');

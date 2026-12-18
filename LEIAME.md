@@ -111,3 +111,9 @@ O módulo agora tem três telas:
 O extrato da TIM não traz o vendedor. Na importação o painel guarda o valor por dia de ativação e plano (tabela `extrato_safra`, sem dado de cliente) e cruza com o relatório de vendas: o valor vai para quem vendeu aquele plano naquele dia; se mais de um vendeu, divide pela quantidade. Estorno vai para quem fez a venda original.
 Na Visão financeira: toque na loja (Faturamento por loja) ou no item de desconto para abrir por vendedor; tabela "Receita por vendedor" com bruto, qualidade, estornos, líquido, % da loja, % do total, R$ por plano, variação do mês, do ano e acumulado.
 Extratos importados antes desta versão precisam ser importados de novo para abrir por vendedor.
+
+## Novidades 17/12/2026 (2) — metas no formato da carta da TIM
+- Cadastros › Metas: por loja, no formato da carta de metas (Gross, Receita contratada, Portabilidade, Pré com recarga × Pós, Controle, Dados, Fixo, Pré, TIM Casa Internet, Live TIM/Fibra, Upgrade), para a loja e cada vendedor; soma dos vendedores x loja; botão **Importar carta de metas (Excel)** (identifica a loja pelo código BSCS e casa os nomes da carta com a equipe).
+- Indicadores extras guardados na tabela `metas`: `PORTAB:<produto>`, `RECARGA:PRE`, `CORP:<produto>`, `CONEXAO:<produto>`; a receita contratada vai na coluna `receita`.
+- Acompanhamento: linha **Faturamento (receita contratada)** e **Portabilidade**; quadro do **acelerador de atingimento** (multiplicador pela faixa da meta total de faturamento e gross mínimo de 80% por produto); cartões de faturamento e portabilidade nas metas do vendedor.
+- Parâmetro: migração pré → controle conta na meta de Controle (padrão ligado, como na carta da TIM).
