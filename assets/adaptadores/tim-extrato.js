@@ -140,8 +140,19 @@
     const canvass = [...cv].map(([base, vs]) => ({ base, linhas: vs.length, min: Math.min(...vs), max: Math.max(...vs), moda: moda(vs)[0], soma: Math.round(U.soma(vs) * 100) / 100 }));
     const diagnostico = { canvass, unitarios, estornos_safra: [...est.values()].map(e => ({ ...e, valor: Math.round(e.valor * 100) / 100 })) };
 
+    // safra: valor por dia de ativação × plano × família × grupo (sem número de cliente) — serve para atribuir ao vendedor
+    const sf = new Map();
+    for (const x of L) {
+      const t = U.norm(x.tipo), pr = U.norm(x.produto);
+      const fam = t.includes('migra') ? 'MIGRACAO' : pr.includes('banda') || t.includes('fibra') ? 'FIBRA' : pr.includes('pos') ? 'POS' : pr.includes('pre') ? 'PRE' : pr.includes('controle') ? 'CONTROLE' : 'OUTROS';
+      const k = [x.dia || '', x.plano, fam, x.grupo, x.recuperavel ? 1 : 0].join('|');
+      if (!sf.has(k)) sf.set(k, { dia: x.dia || null, plano: x.plano, familia: fam, grupo: x.grupo, recuperavel: !!x.recuperavel, linhas: 0, valor: 0, _g: new Set() });
+      const o = sf.get(k); o.linhas++; o.valor += x.valor; if (x.gsm) o._g.add(x.gsm);
+    }
+    const safra = [...sf.values()].map(o => { const { _g, ...r } = o; r.acessos = _g.size; r.valor = Math.round(r.valor * 100) / 100; return r; });
+
     return {
-      diagnostico,
+      diagnostico, safra,
       cnpj: b.cnpj, competencia: b.competencia, custcode: b.custcode, cidade: b.cidade, razao: b.razao,
       grupo_economico: b.grupo_economico, cod_espelho: b.cod_espelho, dt_referencia: b.dt_referencia,
       resumo, rubricas, acessos: [...ac.values()], dias: [...dias.values()]

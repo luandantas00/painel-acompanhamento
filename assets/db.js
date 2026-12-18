@@ -7,7 +7,7 @@
   const CFG = window.APP_CONFIG || {};
   const MODO = CFG.supabaseUrl && CFG.supabaseAnonKey ? 'supabase' : 'demo';
   const COM_EMPRESA = ['lojas', 'perfis', 'indicadores', 'categorias', 'config', 'extrato_importacoes', 'extrato_rubricas',
-    'extrato_acessos', 'extrato_dias', 'caixa_dias', 'caixa_itens', 'lancamentos', 'vendedores', 'vendas_dia', 'metas'];
+    'extrato_acessos', 'extrato_dias', 'extrato_safra', 'caixa_dias', 'caixa_itens', 'lancamentos', 'vendedores', 'vendas_dia', 'metas'];
 
   let sessao = null, sb = null;
 

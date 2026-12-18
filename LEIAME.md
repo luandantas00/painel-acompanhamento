@@ -106,3 +106,8 @@ O módulo agora tem três telas:
 - **Venda diária e conversão**: escolha loja e indicador; barras por dia com média e meta do dia; conversão em plano (planos ÷ linhas vendidas), portabilidade, migração, APP TIM Vendas, eSIM e ticket por loja e vendedor; drive diário por vendedor; histórico do ano.
 - **Metas do vendedor** (o vendedor só vê esta, com o nome "Minha meta"): todas as lojas, abre a loja e escolhe o vendedor; "Se seguir assim" (projeção ÷ meta) ou "Como estou hoje" (real ÷ meta); um cartão por indicador com meta por dia, ritmo e quanto falta por dia.
 - O vendedor é ligado ao acesso dele em Cadastros › Equipe (campo de acesso do vendedor).
+
+## Novidades 17/12/2026 — receita e estorno por vendedor
+O extrato da TIM não traz o vendedor. Na importação o painel guarda o valor por dia de ativação e plano (tabela `extrato_safra`, sem dado de cliente) e cruza com o relatório de vendas: o valor vai para quem vendeu aquele plano naquele dia; se mais de um vendeu, divide pela quantidade. Estorno vai para quem fez a venda original.
+Na Visão financeira: toque na loja (Faturamento por loja) ou no item de desconto para abrir por vendedor; tabela "Receita por vendedor" com bruto, qualidade, estornos, líquido, % da loja, % do total, R$ por plano, variação do mês, do ano e acumulado.
+Extratos importados antes desta versão precisam ser importados de novo para abrir por vendedor.

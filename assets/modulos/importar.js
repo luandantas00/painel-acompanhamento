@@ -60,11 +60,12 @@
           const lj = (await Dados.lojas()).find(x => x.id === loja_id);
           if (lj && !lj.cnpj) await DB.salvar('lojas', { ...lj, cnpj: b.cnpj, codigo_operadora: lj.codigo_operadora || b.custcode });
           const chave = { loja_id, competencia: b.competencia };
-          for (const t of ['extrato_rubricas', 'extrato_acessos', 'extrato_dias', 'extrato_importacoes']) await DB.apagar(t, chave);
+          for (const t of ['extrato_rubricas', 'extrato_acessos', 'extrato_dias', 'extrato_safra', 'extrato_importacoes']) await DB.apagar(t, chave).catch(e => { if (t !== 'extrato_safra') throw e; });
           await DB.inserir('extrato_importacoes', { ...chave, arquivo: b.arquivo, cod_espelho: b.cod_espelho, dt_referencia: b.dt_referencia, linhas: b.resumo.linhas, acessos: b.resumo.acessos, bruto: b.resumo.bruto, liquido: b.resumo.liquido, diagnostico: b.diagnostico, importado_em: new Date().toISOString(), importado_por: DB.sessao.email || DB.sessao.nome });
           await DB.inserir('extrato_rubricas', b.rubricas.map(r => ({ ...chave, ...r })));
           await DB.inserir('extrato_acessos', b.acessos.map(r => ({ ...chave, ...r })));
           await DB.inserir('extrato_dias', b.dias.map(r => ({ ...chave, ...r })));
+          if (b.safra && b.safra.length) try { await DB.inserir('extrato_safra', b.safra.map(r => ({ ...chave, ...r }))); } catch (e) { console.warn('extrato_safra indisponível', e); }
         }
         Dados.invalidar('extrato', 'lojas');
         App.toast('Extrato gravado.'); recarregar();
@@ -240,7 +241,7 @@
     el.querySelectorAll('[data-rmext]').forEach(b => b.onclick = async () => {
       const [loja_id, competencia] = b.dataset.rmext.split('|');
       if (!await App.confirmar(`Remover o extrato de ${U.compLonga(competencia)}? Os números somem dos painéis até você importar de novo.`, 'Remover', true)) return;
-      for (const t of ['extrato_rubricas', 'extrato_acessos', 'extrato_dias', 'extrato_importacoes']) await DB.apagar(t, { loja_id, competencia });
+      for (const t of ['extrato_rubricas', 'extrato_acessos', 'extrato_dias', 'extrato_safra', 'extrato_importacoes']) await DB.apagar(t, { loja_id, competencia }).catch(e => { if (t !== 'extrato_safra') throw e; });
       Dados.invalidar('extrato'); App.toast('Extrato removido.'); recarregar();
     });
     el.querySelectorAll('[data-rmvd]').forEach(b => b.onclick = async () => {

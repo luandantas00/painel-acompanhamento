@@ -332,3 +332,16 @@ begin
 end $$;
 revoke execute on function criar_empresa(text) from public, anon;
 grant execute on function criar_empresa(text) to authenticated;
+
+-- valor do extrato por dia de ativação e plano (sem dado de cliente): atribui comissão e estorno ao vendedor
+create table if not exists extrato_safra (
+  id uuid primary key default gen_random_uuid(),
+  empresa_id uuid not null references empresas(id) on delete cascade,
+  loja_id uuid not null references lojas(id) on delete cascade,
+  competencia text not null,
+  dia date, plano text, familia text, grupo text, recuperavel boolean default false, linhas int, acessos int, valor numeric(14,2)
+);
+create index if not exists extrato_safra_k on extrato_safra(empresa_id, loja_id, competencia);
+alter table extrato_safra enable row level security;
+drop policy if exists ext_safra on extrato_safra;
+create policy ext_safra on extrato_safra for all to authenticated using (e_gestao(empresa_id)) with check (e_gestao(empresa_id));

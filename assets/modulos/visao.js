@@ -67,6 +67,24 @@
     .vf-avisos div { padding: 6px 8px; border-radius: 9px; background: var(--surface-2); border-left: 3px solid var(--accent); }
     .vf-avisos div.alerta { border-left-color: var(--alerta); } .vf-avisos div.ruim { border-left-color: var(--ruim); } .vf-avisos div.ok { border-left-color: var(--ok); }
     .vf-nota { font-size: 11.5px; color: var(--muted); }
+    details.vf-ab > summary { list-style: none; cursor: pointer; }
+    details.vf-ab > summary::-webkit-details-marker { display: none; }
+    .vf-ab .car { font-style: normal; font-size: 11px; font-weight: 700; color: var(--accent); margin-left: 8px; white-space: nowrap; }
+    details.vf-ab[open] .car { opacity: .6; }
+    .vf-vds { margin: 8px 0 6px 22px; padding: 8px 10px; border-left: 2px solid var(--line); background: var(--surface-2); border-radius: 0 10px 10px 0; display: grid; gap: 7px; }
+    .vf-vd { display: grid; grid-template-columns: minmax(0, 1fr) auto 36px; gap: 2px 10px; align-items: center; font-size: 12.5px; }
+    .vf-vd.cab { font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+    .vf-vd.cab span:not(:first-child) { text-align: right; }
+    .vf-vd .nome { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vf-vd .nome small { font-weight: 500; color: var(--muted); margin-left: 6px; }
+    .vf-vd .vl { font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+    .vf-vd .pc { text-align: right; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .vf-vd .vf-bar { grid-column: 1 / -1; height: 5px; background: var(--surface-3); border-radius: 3px; overflow: hidden; }
+    .vf-vd .vf-bar i { display: block; height: 100%; border-radius: 3px; }
+    .vf-vd .det { grid-column: 1 / -1; font-size: 11px; color: var(--muted); margin-top: -2px; }
+    .vf-vd.nao .nome { color: var(--muted); font-style: italic; }
+    .vf-mbar { display: inline-block; width: 46px; height: 5px; border-radius: 3px; background: var(--surface-3); margin-left: 6px; vertical-align: middle; overflow: hidden; }
+    .vf-mbar i { display: block; height: 100%; background: var(--s1); }
     .vf-hist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
     .vf-hist .vf-card h2 { gap: 8px; }
     @media (max-width: 1180px) { .vf-grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .vf-col.c2 { grid-column: 1 / -1; order: 3; } }
@@ -190,6 +208,29 @@
     if (falta.length) av.unshift(['alerta', `Falta o extrato de ${U.compCurta(F.compVF)} de <b>${falta.map(x => U.esc(x.l.nome)).join(', ')}</b>: a comparação fica distorcida.`]);
     if (!av.length) av.push(['ok', 'Nenhum ponto de atenção neste mês.']);
     const totLojas = U.soma(porLoja, x => Math.max(0, x.v || 0)) || 1;
+    // ---- atribuição ao vendedor (extrato × relatório de vendas, por dia de ativação e plano)
+    const safra = ext.safra || [];
+    const atrCache = new Map();
+    const atr = (c, lojaId) => { const k = c + '|' + lojaId; if (!atrCache.has(k)) { const sf = safra.filter(r => r.competencia === c && r.loja_id === lojaId); atrCache.set(k, sf.length ? Rateio.atribuir(sf, vds.filter(v => v.loja_id === lojaId)) : null); } return atrCache.get(k); };
+    const lojasSel = lojas.filter(l => !F.lojaVF || l.id === F.lojaVF);
+    const temSafra = lojasSel.some(l => atr(F.compVF, l.id));
+    const curto = n => n === Rateio.NAO ? n : (w => w.length > 1 ? w[0] + ' ' + w[w.length - 1] : w[0])(String(n).split(' '));
+    const linhasV = []; // { loja, n, o }
+    for (const l of lojasSel) { const a = atr(F.compVF, l.id); if (a) for (const [n, o] of Object.entries(a.porVendedor)) linhasV.push({ l, n, o }); }
+    const precisao = (() => { let e = 0, r = 0, n = 0; for (const l of lojasSel) { const a = atr(F.compVF, l.id); if (!a) continue; const pv = U.soma(Object.values(a.porVendedor), o => Math.abs(o.bruto) + Math.abs(o.qualidade) + Math.abs(o.estorno) + Math.abs(o.outros)); e += a.qualidade.exato * pv; r += a.qualidade.rateio * pv; n += a.qualidade.nao * pv; } const t = e + r + n || 1; return { e: e / t, r: r / t, n: n / t }; })();
+    const notaPrec = temSafra ? `Atribuição pelo dia de ativação e plano do extrato cruzados com o relatório de vendas: ${U.pct(precisao.e, 0)} com vendedor único, ${U.pct(precisao.r, 0)} dividido entre quem vendeu o mesmo plano no dia, ${U.pct(precisao.n, 0)} sem venda correspondente. Estorno vai para quem fez a venda original (safra).` : '';
+    const semSafra = '<p class="vf-nota" style="margin:6px 0 0">Para abrir por vendedor, importe de novo os extratos deste mês (a abertura por vendedor usa uma informação nova da importação) e o relatório de vendas do período.</p>';
+    const listaVend = (rows, campo, base) => {
+      rows = rows.filter(x => Math.abs(x.v) >= 0.5).sort((a, b) => campo === 'liquido' ? b.v - a.v : a.v - b.v);
+      if (!rows.length) return '<p class="vf-nota" style="margin:6px 0">Nada atribuído neste recorte.</p>';
+      const mx = Math.max(...rows.map(x => Math.abs(x.v)));
+      return rows.map(x => `<div class="vf-vd ${x.n === Rateio.NAO ? 'nao' : ''}"><span class="nome" title="${U.esc(x.n)}">${U.esc(curto(x.n))}${x.loja ? `<small>${U.esc(x.loja)}</small>` : ''}</span><span class="vl ${x.v < 0 ? 'neg' : ''}">${U.reais(x.v, 0)}</span><span class="pc">${base ? U.pct(Math.abs(x.v) / Math.abs(base), 0) : '—'}</span>
+        <span class="vf-bar"><i style="width:${Math.abs(x.v) / mx * 100}%;background:${x.v < 0 ? 'var(--neg)' : 'var(--s1)'}"></i></span>${x.det ? `<span class="det">${x.det}</span>` : ''}</div>`).join('');
+    };
+    const vendLoja = l => { const a = atr(F.compVF, l.id); if (!a) return semSafra; if (!vds.some(v => v.loja_id === l.id && v.dia.slice(0, 7) <= F.compVF)) return '<p class="vf-nota" style="margin:6px 0 0 22px">Sem relatório de vendas desta loja: importe o Demonstrativo de Vendas para abrir por vendedor.</p>'; const tot = U.soma(Object.values(a.porVendedor), o => o.liquido);
+      return `<div class="vf-vds"><div class="vf-vd cab"><span>Vendedor</span><span>Líquido</span><span>%</span></div>${listaVend(Object.entries(a.porVendedor).map(([n, o]) => ({ n, v: o.liquido, det: `bruto ${U.reaisCurto(o.bruto)} · estornos ${U.reaisCurto(o.estorno)} · qualidade ${U.reaisCurto(o.qualidade)}` })), 'liquido', tot)}</div>`; };
+    const vendDesc = campo => { if (!temSafra) return semSafra; const m = new Map(); linhasV.forEach(({ l, n, o }) => { const v = campo === 'outrosEst' ? o.estorno - o.estornoDoc : o[campo]; const k = n; m.set(k, (m.get(k) || 0) + v); });
+      const rows = [...m].map(([n, v]) => ({ n, v })), tot = U.soma(rows, x => x.v); return `<div class="vf-vds"><div class="vf-vd cab"><span>Vendedor da venda</span><span>Valor</span><span>%</span></div>${listaVend(rows, campo, tot)}</div>`; };
 
     el.innerHTML = `<div class="vf">
       <div class="vf-topo"><h1>Visão financeira</h1>
@@ -208,7 +249,7 @@
             ${(() => { const vm = vds.filter(v => v.dia.startsWith(F.compVF) && naLoja(v) && ['APARELHO', 'ACESSORIO', 'CHIP'].includes(v.indicador)); if (!vm.length) return ''; const r = U.soma(vm, v => v.receita), c = U.soma(vm, v => v.custo), ap = vm.filter(v => v.indicador === 'APARELHO');
               return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line-2);font-size:12.5px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="color:var(--muted);font-weight:650">Vendas na loja</span><span><b>${U.reais(r, 0)}</b> · margem <b>${r ? U.pct((r - c) / r, 0) : '—'}</b>${ap.length ? ` · ${U.int(U.soma(ap, v => v.qtd))} aparelho(s)` : ''}</span></div>`; })()}</div>
           <div class="vf-card"><h2>Para onde foi o desconto</h2>
-            <div class="vf-lojas">${[['Qualidade', S.qualidade, 'var(--neg)'], ['Estornos de documentação', S.recuperavel, 'var(--neg)'], ['Outros estornos', S.estorno - S.recuperavel, 'var(--neg)']].map(([n, v, c]) => `<div class="vf-loja"><span class="cor" style="background:${c}"></span><span class="nome">${n}</span><span class="vl neg">${U.reais(v, 0)}</span><span class="vf-bar"><i style="width:${S.bruto ? Math.min(100, -v / S.bruto * 100 * 4) : 0}%;background:${c}"></i></span></div>`).join('')}</div>
+            <div class="vf-lojas">${[['Qualidade', S.qualidade, 'var(--neg)', 'qualidade'], ['Estornos de documentação', S.recuperavel, 'var(--neg)', 'estornoDoc'], ['Outros estornos', S.estorno - S.recuperavel, 'var(--neg)', 'outrosEst']].map(([n, v, c, k]) => `<details class="vf-ab"><summary><div class="vf-loja"><span class="cor" style="background:${c}"></span><span class="nome">${n}<em class="car">▸ por vendedor</em></span><span class="vl neg">${U.reais(v, 0)}</span><span class="vf-bar"><i style="width:${S.bruto ? Math.min(100, -v / S.bruto * 100 * 4) : 0}%;background:${c}"></i></span></div></summary>${vendDesc(k)}</details>`).join('')}</div>
             <p class="vf-nota" style="margin:6px 0 0">Detalhe por rubrica em <a href="#financeiro/extrato">Financeiro › Comissão da operadora</a>.</p></div>
         </div>
         <div class="vf-col c2">
@@ -216,9 +257,10 @@
             ${lojas.length > 1 && !F.lojaVF ? `<div class="legenda" style="margin:0 0 4px">${porLoja.map(x => `<span><i style="background:${x.cor}"></i>${U.esc(x.l.nome)}</span>`).join('')}</div>` : ''}
             <div class="grafico" id="gMes"></div></div>
           <div class="vf-card"><h2>Faturamento por loja<small>${U.compLonga(F.compVF)}</small></h2>
-            <div class="vf-lojas">${porLoja.sort((a, b) => (b.v || 0) - (a.v || 0)).map(x => `<div class="vf-loja"><span class="cor" style="background:${x.cor}"></span><span class="nome">${U.esc(x.l.nome)}</span><span class="vl">${x.v == null ? '<span class="vf-var neutro">sem extrato</span>' : U.reais(x.v, 0)}</span>
+            <div class="vf-lojas">${porLoja.sort((a, b) => (b.v || 0) - (a.v || 0)).map(x => `<details class="vf-ab" ${lojas.length === 1 || F.lojaVF === x.l.id ? 'open' : ''}><summary><div class="vf-loja"><span class="cor" style="background:${x.cor}"></span><span class="nome">${U.esc(x.l.nome)}${x.v == null ? '' : '<em class="car">▸ vendedores</em>'}</span><span class="vl">${x.v == null ? '<span class="vf-var neutro">sem extrato</span>' : U.reais(x.v, 0)}</span>
               <span class="vf-bar"><i style="width:${Math.max(0, (x.v || 0) / totLojas * 100)}%;background:${x.cor}"></i></span>
-              <span class="det">${x.v == null ? '' : `${U.pct((x.v || 0) / totLojas, 0)} do total · mês ${seta(varia(x.v, x.ant))} · ano ${seta(varia(x.v, x.yoy))} · acum. ${U.reaisCurto(x.ac || 0)}`}</span></div>`).join('')}</div></div>
+              <span class="det">${x.v == null ? '' : `${U.pct((x.v || 0) / totLojas, 0)} do total · mês ${seta(varia(x.v, x.ant))} · ano ${seta(varia(x.v, x.yoy))} · acum. ${U.reaisCurto(x.ac || 0)}`}</span></div></summary>${x.v == null ? '' : vendLoja(x.l)}</details>`).join('')}</div>
+            ${temSafra ? `<p class="vf-nota" style="margin:8px 0 0">Toque na loja para ver quanto cada vendedor gerou de comissão. <a href="#vf-vend">Tabela completa abaixo</a>.</p>` : ''}</div>
         </div>
         <div class="vf-col c3">
           <div class="vf-card"><h2>De onde vem a receita<small>bruto do mês</small></h2>
@@ -228,6 +270,8 @@
             <div class="vf-avisos">${av.slice(0, 3).map(([t, x]) => `<div class="${t}">${x}</div>`).join('')}</div></div></div>
         </div>
       </div>
+      <div class="vf-card" id="vf-vend"><h2>Receita por vendedor<small>${U.compLonga(F.compVF)} · ${F.lojaVF ? U.esc((lojas.find(l => l.id === F.lojaVF) || {}).nome || '') : 'todas as lojas'}</small></h2>
+        ${temSafra ? `<div style="overflow-x:auto" id="tVend"></div><p class="vf-nota" style="margin:8px 0 0">${notaPrec}</p>` : semSafra}</div>
       <div class="vf-card"><h2>Evolução mensal ${ano}<small>valores em R$ mil</small></h2>
         <div class="legenda" style="margin:0 0 4px"><span><i style="background:var(--s2)"></i>Comissão bruta</span><span><i style="background:var(--s1)"></i>Comissão líquida</span>${vds.length ? '<span><i style="background:var(--s3)"></i>Vendas na loja</span>' : ''}</div>
         <div class="grafico" id="gEvo"></div></div>
@@ -280,6 +324,20 @@
       if (!S.acelerador && S.bruto) op.push(['ruim', 'Sem acelerador de atingimento neste mês: o grupo não chegou a 80% da meta de faturamento ou do gross de algum produto.']);
       if (falta.length) op.push(['alerta', `Falta o extrato de ${U.compCurta(F.compVF)} de <b>${falta.map(x => U.esc(x.l.nome)).join(', ')}</b>.`]);
       el.querySelector('#oport').innerHTML = op.map(([t, x]) => `<div class="${t}">${x}</div>`).join('') || '<div class="ok">Nenhuma oportunidade identificada neste mês.</div>';
+    }
+    if (temSafra) {
+      const totGeral = U.soma(linhasV, x => x.o.liquido);
+      const totLoja = new Map(); linhasV.forEach(x => totLoja.set(x.l.id, (totLoja.get(x.l.id) || 0) + x.o.liquido));
+      const planos = (l, n, c) => U.soma(vds.filter(v => v.loja_id === l.id && v.vendedor === n && v.dia.startsWith(c) && ['CONTROLE', 'POS', 'MIGRACAO', 'FIBRA', 'UPGRADE'].includes(v.indicador)), v => v.qtd);
+      const liqV = (c, l, n) => { const a = atr(c, l.id); return a && a.porVendedor[n] ? a.porVendedor[n].liquido : null; };
+      const acV = (l, n, a0) => { let t = 0, ok = false; for (let m = 1; m <= +F.compVF.slice(5); m++) { const v = liqV(`${a0}-${String(m).padStart(2, '0')}`, l, n); if (v != null) { t += v; ok = true; } } return ok ? t : null; };
+      const rows = linhasV.map(x => ({ ...x, pl: x.n === Rateio.NAO ? null : planos(x.l, x.n, F.compVF), mom: varia(x.o.liquido, liqV(desloca(F.compVF, -1), x.l, x.n)), yoy: varia(x.o.liquido, liqV(desloca(F.compVF, -12), x.l, x.n)), ac: acV(x.l, x.n, ano), acAnt: acV(x.l, x.n, String(+ano - 1)) }))
+        .sort((a, b) => (a.n === Rateio.NAO) - (b.n === Rateio.NAO) || b.o.liquido - a.o.liquido);
+      const multi = lojasSel.length > 1, T = k => U.soma(rows, x => x.o[k]);
+      el.querySelector('#tVend').innerHTML = `<table class="t" style="min-width:${multi ? 1060 : 960}px"><thead><tr><th>Vendedor</th>${multi ? '<th>Loja</th>' : ''}<th class="n">Planos</th><th class="n">Bruto</th><th class="n">Qualidade</th><th class="n">Estornos</th><th class="n">Líquido</th><th class="n">% da loja</th><th class="n">% do total</th><th class="n">R$/plano</th><th class="n">Var. mês</th><th class="n">Var. ano</th><th class="n">Acum. ${ano}</th></tr></thead><tbody>
+        ${rows.map(x => `<tr style="${x.n === Rateio.NAO ? 'color:var(--muted)' : ''}"><td><b>${U.esc(curto(x.n))}</b></td>${multi ? `<td>${U.esc(x.l.nome)}</td>` : ''}<td class="n">${x.pl == null ? '—' : U.int(x.pl)}</td><td class="n">${U.reais(x.o.bruto, 0)}</td><td class="n neg">${U.reais(x.o.qualidade, 0)}</td><td class="n neg">${U.reais(x.o.estorno, 0)}</td><td class="n"><b>${U.reais(x.o.liquido, 0)}</b></td>
+          <td class="n">${totLoja.get(x.l.id) ? U.pct(x.o.liquido / totLoja.get(x.l.id), 0) : '—'}<span class="vf-mbar"><i style="width:${Math.max(0, Math.min(100, x.o.liquido / (totLoja.get(x.l.id) || 1) * 100))}%"></i></span></td><td class="n">${totGeral ? U.pct(x.o.liquido / totGeral, 0) : '—'}</td><td class="n">${x.pl ? U.reais(x.o.liquido / x.pl, 0) : '—'}</td><td class="n">${seta(x.mom)}</td><td class="n">${seta(x.yoy)}</td><td class="n">${x.ac == null ? '—' : U.reaisCurto(x.ac)} ${x.acAnt ? seta(varia(x.ac, x.acAnt)) : ''}</td></tr>`).join('')}
+        <tr class="total"><td>Total</td>${multi ? '<td></td>' : ''}<td class="n">${U.int(U.soma(rows, x => x.pl || 0))}</td><td class="n">${U.reais(T('bruto'), 0)}</td><td class="n neg">${U.reais(T('qualidade'), 0)}</td><td class="n neg">${U.reais(T('estorno'), 0)}</td><td class="n">${U.reais(totGeral, 0)}</td><td></td><td class="n">100%</td><td></td><td></td><td></td><td></td></tr></tbody></table>`;
     }
     G.linhas(el.querySelector('#gEvo'), ate.map(c => U.MES_CURTO[+c.slice(5) - 1]), sEvo, { altura: 230, fmt: v => (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'k', fmtEixo: U.reaisCurto, titulo: 'evolução mensal' });
     const ir = c => { if (comps.includes(c)) { F.compVF = c; render(el, { App }); } };
