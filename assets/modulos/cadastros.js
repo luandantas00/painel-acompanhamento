@@ -176,7 +176,7 @@
       <div class="mt-bloco"><div class="mt-cab"><h3>Meta da loja · ${U.esc(loja.nome)}</h3><small>${U.esc(loja.codigo_operadora || '')} · ${U.compLonga(mes)}</small><span class="mt-fat" data-fat=""></span></div>${tabela(null)}</div>
       ${equipe.length ? equipe.map(v => `<div class="mt-bloco"><div class="mt-cab"><h3>${U.esc(v.nome)}</h3><small>${U.esc(v.cargo || '')}</small><span class="mt-fat" data-fat="${v.id}"></span></div>${tabela(v.id)}</div>`).join('') : '<p class="sub">Cadastre a equipe desta loja (Cadastros › Equipe) para lançar a meta de cada vendedor.</p>'}
       <div class="mt-soma" id="mSoma"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn peq" id="mCopiar">Copiar do mês anterior</button><button class="btn peq" id="mDividir">Dividir a meta da loja entre os vendedores</button><button class="btn pri" id="mSalvar">Salvar metas de ${U.esc(loja.nome)}</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn peq" id="mCopiar">Repetir e aplicar crescimento</button><button class="btn peq" id="mDividir">Dividir a meta da loja entre os vendedores</button><button class="btn pri" id="mSalvar">Salvar metas de ${U.esc(loja.nome)}</button></div>
       <p class="sub" style="margin:10px 0 0">Meta total de faturamento = soma da receita contratada. É ela que define o multiplicador do acelerador de atingimento (a partir de 80%); o acelerador de cada produto ainda exige 80% do gross de Pós, Controle, Dados e Fixo.</p>
     </section>`;
     if (!document.getElementById('css-mt')) { const st = document.createElement('style'); st.id = 'css-mt'; st.textContent = `
@@ -220,12 +220,29 @@
     el.querySelector('#mMes').onchange = e => { F.mesMeta = e.target.value; re(); };
     el.querySelector('#mTodos').onclick = () => { F.mtTodos = !F.mtTodos; re(); };
     el.querySelectorAll('#mLojas button').forEach(b => b.onclick = () => { F.lojaMeta = b.dataset.l; re(); });
-    el.querySelector('#mCopiar').onclick = () => {
+    el.querySelector('#mCopiar').onclick = async () => {
       const [a, m] = mes.split('-').map(Number), d = new Date(a, m - 2, 1), ant = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-      const lista = todas.filter(x => x.competencia === ant && x.loja_id === loja.id);
-      if (!lista.length) return App.toast('O mês anterior não tem metas para esta loja.', true);
-      el.querySelectorAll('input.mt').forEach(i => { const v = pega(i.dataset.v || null, i.dataset.c, i.dataset.k, lista); if (v !== '') i.value = String(v).replace('.', ','); });
-      totais(); App.toast('Metas copiadas. Confira e clique em Salvar.');
+      const meses = [...new Set(todas.filter(x => x.loja_id === loja.id && x.competencia !== mes).map(x => x.competencia))].sort().reverse();
+      const r = await App.modal('Repetir e aplicar crescimento', `
+        <label class="campo">Base<select class="ent" id="rBase"><option value="atual">Valores que estão na tela</option>${meses.map(c => `<option value="${c}" ${c === ant ? 'selected' : ''}>Metas de ${U.compLonga(c)}</option>`).join('')}</select></label>
+        <label class="campo" style="margin-top:10px">Crescimento (%)<input class="ent" id="rPct" inputmode="decimal" value="0" placeholder="ex.: 10 ou -5"></label>
+        <label class="campo" style="margin-top:10px">Aplicar em<select class="ent" id="rOnde"><option value="tudo">Loja e vendedores</option><option value="loja">Só a meta da loja</option><option value="vend">Só os vendedores</option></select></label>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" id="rRec" checked> Aplicar também na receita contratada (R$)</label>
+        <p class="sub" style="margin-top:10px">Quantidades arredondam para cima. Nada é salvo até você clicar em Salvar.</p>`,
+        [{ rot: 'Cancelar', valor: null }, { rot: 'Aplicar', pri: true, valor: md => ({ base: md.querySelector('#rBase').value, pct: U.num(md.querySelector('#rPct').value || '0'), onde: md.querySelector('#rOnde').value, rec: md.querySelector('#rRec').checked }) }]);
+      if (!r) return;
+      const lista = r.base === 'atual' ? null : todas.filter(x => x.competencia === r.base && x.loja_id === loja.id);
+      if (lista && !lista.length) return App.toast('Esse mês não tem metas para esta loja.', true);
+      const fator = 1 + (isFinite(r.pct) ? r.pct : 0) / 100; let n = 0;
+      el.querySelectorAll('input.mt').forEach(i => {
+        const ehLoja = !i.dataset.v; if ((r.onde === 'loja' && !ehLoja) || (r.onde === 'vend' && ehLoja)) return;
+        const v = lista ? pega(i.dataset.v || null, i.dataset.c, i.dataset.k, lista) : (i.value.trim() === '' ? '' : U.num(i.value));
+        if (v === '' || v == null) { if (lista) i.value = ''; return; }
+        const rec = i.dataset.k === 'receita', f = rec && !r.rec ? 1 : fator;
+        const nv = rec ? Math.round(+v * f * 100) / 100 : Math.ceil(+v * f - 1e-9);
+        i.value = String(nv).replace('.', ','); n++;
+      });
+      totais(); App.toast(`${n} metas preenchidas${r.pct ? ` com ${r.pct > 0 ? '+' : ''}${String(r.pct).replace('.', ',')}%` : ''}. Confira e clique em Salvar.`);
     };
     el.querySelector('#mDividir').onclick = () => {
       const vl = equipe.filter(v => !/gerente/i.test(v.cargo || '')); if (!vl.length) return App.toast('Nenhum vendedor (fora gerentes) nesta loja.', true);
