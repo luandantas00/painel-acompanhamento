@@ -345,3 +345,7 @@ create index if not exists extrato_safra_k on extrato_safra(empresa_id, loja_id,
 alter table extrato_safra enable row level security;
 drop policy if exists ext_safra on extrato_safra;
 create policy ext_safra on extrato_safra for all to authenticated using (e_gestao(empresa_id)) with check (e_gestao(empresa_id));
+
+-- gerente e vendedor podem LER as regras de comissão e os parâmetros (dias úteis) da própria empresa
+drop policy if exists cfg_leitura on config;
+create policy cfg_leitura on config for select to authenticated using (empresa_id = minha_empresa() and chave in ('parametros', 'comissao_regras'));

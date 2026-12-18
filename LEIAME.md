@@ -117,3 +117,8 @@ Extratos importados antes desta versão precisam ser importados de novo para abr
 - Indicadores extras guardados na tabela `metas`: `PORTAB:<produto>`, `RECARGA:PRE`, `CORP:<produto>`, `CONEXAO:<produto>`; a receita contratada vai na coluna `receita`.
 - Acompanhamento: linha **Faturamento (receita contratada)** e **Portabilidade**; quadro do **acelerador de atingimento** (multiplicador pela faixa da meta total de faturamento e gross mínimo de 80% por produto); cartões de faturamento e portabilidade nas metas do vendedor.
 - Parâmetro: migração pré → controle conta na meta de Controle (padrão ligado, como na carta da TIM).
+
+## Novidades 17/12/2026 (4) — módulo Comissão
+- Regra da empresa (planilha Comissão Vendedor): receita gerada = qtd × franquia TNE da família do plano (pré R$ 30); atingimento = receita ÷ meta de receita do vendedor (Cadastros › Metas; sem meta usa a meta padrão); faixas 80% → 1% da franquia e R$ 0,50/pré, 100% → 2% e R$ 1,00, 120% → 3% e R$ 1,20. Fibra: R$ 30 ao vendedor e R$ 20 ao gerente por fibra da loja.
+- Abas: Visão gerencial (KPIs, insights automáticos e comissão por vendedor), Comissão do vendedor / Minha comissão, Simulador do empresário (receita do mês dividida pela média por serviço, loja e vendedor; pode gravar como meta) e Regras (tudo editável, gravado em config "comissao_regras").
+- Política `cfg_leitura`: gerente e vendedor leem "parametros" e "comissao_regras".
